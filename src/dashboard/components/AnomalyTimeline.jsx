@@ -22,9 +22,9 @@ export default function AnomalyTimeline({ data, height = 260 }) {
   const firstAnomalyIndex = data.findIndex((d) => d.anomaly);
 
   return (
-    <div>
-      <div style={{ height }} className="w-full">
-        <svg viewBox={`0 0 ${width} ${chartHeight}`} preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden="true">
+    <div className="w-full min-w-0">
+      <div style={{ height }} className="w-full overflow-hidden rounded-sm">
+        <svg viewBox={`0 0 ${width} ${chartHeight}`} preserveAspectRatio="none" className="h-full w-full" aria-hidden="true">
           {[0.25, 0.5, 0.75].map((g) => (
             <line
               key={g}
@@ -67,9 +67,9 @@ export default function AnomalyTimeline({ data, height = 260 }) {
         </svg>
       </div>
 
-      <div className="mt-2 flex justify-between text-[10.5px] font-medium text-navy-soft sm:text-[11px]">
+      <div className="mt-2 flex flex-wrap justify-between gap-x-2 gap-y-1 text-[10.5px] font-medium text-navy-soft sm:text-[11px]">
         {data.map((d) => (
-          <span key={d.t}>{d.t}</span>
+          <span key={d.t} className="truncate">{d.t}</span>
         ))}
       </div>
 

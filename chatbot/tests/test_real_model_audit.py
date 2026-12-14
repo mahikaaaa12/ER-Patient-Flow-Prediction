@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
+import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import attach_chatbot_auth
 from main import app
 from app.chatbot.chatbot_service import ChatbotService
 from app.ml_service.model_adapters import BaseModelAdapter
@@ -9,6 +11,11 @@ from app.schemas.chat_schema import ChatRequest
 from app.schemas.prediction_schema import Intent, PredictionInputData
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_chatbot_auth(client)
 
 
 from app.ml_service.ml_interface import PatientVolumePredictor

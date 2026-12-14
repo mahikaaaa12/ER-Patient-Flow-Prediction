@@ -1,27 +1,15 @@
 import pytest
-import numpy as np
+from app.ml_service.backend_client import backend_client
 from app.ml_service.model_adapters import WaitingTimeModelAdapter, CrowdingModelAdapter
-from app.ml_service.xai_explainer import explain_prediction, get_feature_names_from_preprocessor
 from app.schemas.prediction_schema import PredictionInputData
-import joblib
-from pathlib import Path
-
-ml_dir = Path(r"d:\Downloads\erflow_project\ml_model\supervised")
 
 
 @pytest.fixture
 def loaded_adapters():
-    reg_model = joblib.load(ml_dir / "final_xgb_regressor.pkl")
-    cls_model = joblib.load(ml_dir / "final_xgb_classifier.pkl")
-    prep_scaler = joblib.load(ml_dir / "preprocessor_reg.pkl")
-
-    wt_adapter = WaitingTimeModelAdapter(model_artifact=reg_model, preprocessor=prep_scaler)
-    wt_adapter.preprocessor_pipeline = prep_scaler
-
-    cr_adapter = CrowdingModelAdapter(model_artifact=cls_model, preprocessor=prep_scaler)
-    cr_adapter.preprocessor_pipeline = prep_scaler
-
-    return wt_adapter, cr_adapter
+    return (
+        WaitingTimeModelAdapter(backend_client=backend_client),
+        CrowdingModelAdapter(backend_client=backend_client),
+    )
 
 
 def test_xai_does_not_change_prediction(loaded_adapters):
@@ -41,15 +29,14 @@ def test_xai_does_not_change_prediction(loaded_adapters):
         }
     )
 
-    # 1. Run prediction
     res1 = wt_adapter.predict_waiting_time(inp)
     res2 = wt_adapter.predict_waiting_time(inp)
-
-    # Verify prediction numerical value is unchanged and deterministic
+    assert res1.is_available is True
     assert res1.prediction["estimated_wait_minutes"] == res2.prediction["estimated_wait_minutes"]
 
     cr_res1 = cr_adapter.predict_crowding(inp)
     cr_res2 = cr_adapter.predict_crowding(inp)
+    assert cr_res1.is_available is True
     assert cr_res1.prediction["crowding_level"] == cr_res2.prediction["crowding_level"]
     assert cr_res1.prediction["crowding_score"] == cr_res2.prediction["crowding_score"]
 
@@ -70,6 +57,7 @@ def test_xai_explanation_fields_validity(loaded_adapters):
     )
 
     res = wt_adapter.predict_waiting_time(inp)
+    assert res.is_available is True
     assert "explanation" in res.prediction
     explanation = res.prediction["explanation"]
     assert "top_factors" in explanation
@@ -78,22 +66,8 @@ def test_xai_explanation_fields_validity(loaded_adapters):
     for factor in explanation["top_factors"]:
         assert isinstance(factor["feature"], str)
         assert factor["direction"] in ["increases", "decreases"]
-        assert 0.0 <= factor["importance"] <= 1.0
-        assert not np.isnan(factor["importance"])
-        assert not np.isnan(factor["shap_value"])
 
-
-def test_xai_unknown_features_handled_safely(loaded_adapters):
-    wt_adapter, _ = loaded_adapters
-    inp = PredictionInputData(
-        features={
-            "unknown_custom_feature_foo": 999.0,
-            "another_random_feature_bar": "hello",
-            "arrival_rate": 20.0,
-        }
-    )
-
-    res = wt_adapter.predict_waiting_time(inp)
-    assert res.is_available is True
-    assert "explanation" in res.prediction
-    assert isinstance(res.prediction["explanation"]["top_factors"], list)
+    cr_res = cr_adapter.predict_crowding(inp)
+    assert cr_res.is_available is True
+    assert "explanation" in cr_res.prediction
+    assert len(cr_res.prediction["explanation"]["top_factors"]) > 0

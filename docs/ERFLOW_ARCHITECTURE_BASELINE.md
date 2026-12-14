@@ -39,7 +39,7 @@ The ERFlow platform is an end-to-end Emergency Department (ED) AI system designe
         │
         ├── WaitingTimeModelAdapter (Supervised XGBoost Regressor)
         ├── CrowdingModelAdapter (Supervised XGBoost Classifier)
-        ├── SurgeModelAdapter (Unsupervised DBSCAN Anomaly)
+        ├── HighDemandModelAdapter (Hybrid K-Means and Statistical Surge Detector)
         ├── FlowPatternModelAdapter (Unsupervised K-Means + PCA)
         └── ArrivalForecastModelAdapter (2-Layer LSTM Neural Net)
               │
@@ -114,7 +114,7 @@ Grounded Response Generation (ResponseGenerator)
    - `unsupervised/kmeans_model.joblib` (K-Means Flow Pattern Clustering)
    - `unsupervised/pca_model.joblib` (PCA 2D Spatial Reduction)
    - `unsupervised/unsupervised_scaler.joblib` (StandardScaler Feature Scaler)
-   - `unsupervised/dbscan_params.json` (DBSCAN Anomaly Thresholds)
+   - `unsupervised/dbscan_params.json` (Unused Legacy Offline Experimentation Metadata; Not Used in Inference)
 3. **Deep Learning Models**:
    - `deep_learning/er_patient_arrival_lstm.keras` (2-Layer LSTM Sequence Network)
    - `deep_learning/er_feature_scaler.pkl` (MinMaxScaler Feature Scaler)

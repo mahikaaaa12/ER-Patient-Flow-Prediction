@@ -305,10 +305,11 @@ def test_model_confidence_distinction(clean_engine, mock_overview):
     """
     Verifies that:
     1. XGBoost Crowding Classifier native probability (0.80) is captured in model_confidence.
-    2. K-Means Flow Pattern clustering confidence (0.88) is captured.
+    2. K-Means Flow Pattern outputs geometric distance/similarity (NOT calibrated probability -> None).
     3. Regression models (Waiting Time) and pure telemetry rules have model_confidence == None.
     4. Rule-based priority_score is always computed regardless of whether model_confidence is present.
     """
+    assert clean_engine.extract_native_confidence("flow_pattern", mock_overview) is None
     # 1. Evaluate state where crowding classifier fired
     state_crowded = HospitalState(occupancy_percent=85.0, arrival_rate=15.0)
     _, recs_crowd = clean_engine.evaluate_rules(state_crowded, mock_overview)

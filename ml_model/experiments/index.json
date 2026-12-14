@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "experiments": [
+    {
+      "experiment_id": "exp-20261209T051853Z-patient_volume_lstm-v1.0.0-eb8bb407",
+      "model_id": "patient_volume_lstm",
+      "model_version": "1.0.0",
+      "lifecycle_stage": "DEPRECATED",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "DEPRECATED",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-11-08 12:00:00 -> 2024-12-29 23:00:00",
+      "json_path": "patient_volume_lstm/v1.0.0/exp-20261209T051853Z-patient_volume_lstm-v1.0.0-eb8bb407.json",
+      "md_path": "patient_volume_lstm/v1.0.0/exp-20261209T051853Z-patient_volume_lstm-v1.0.0-eb8bb407.md"
+    },
+    {
+      "experiment_id": "exp-20261209T051853Z-patient_volume_ridge-v2.0.0-b376aac5",
+      "model_id": "patient_volume_ridge",
+      "model_version": "2.0.0",
+      "lifecycle_stage": "PRODUCTION",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "PROMOTE_CANDIDATE",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-11-08 12:00:00 -> 2024-12-29 23:00:00",
+      "json_path": "patient_volume_ridge/v2.0.0/exp-20261209T051853Z-patient_volume_ridge-v2.0.0-b376aac5.json",
+      "md_path": "patient_volume_ridge/v2.0.0/exp-20261209T051853Z-patient_volume_ridge-v2.0.0-b376aac5.md"
+    },
+    {
+      "experiment_id": "exp-20261209T051853Z-waiting_time_regressor-v1.0.0-0ef7aba3",
+      "model_id": "waiting_time_regressor",
+      "model_version": "1.0.0",
+      "lifecycle_stage": "PRODUCTION",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "REPLACE_RECOMMENDED",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "json_path": "waiting_time_regressor/v1.0.0/exp-20261209T051853Z-waiting_time_regressor-v1.0.0-0ef7aba3.json",
+      "md_path": "waiting_time_regressor/v1.0.0/exp-20261209T051853Z-waiting_time_regressor-v1.0.0-0ef7aba3.md"
+    },
+    {
+      "experiment_id": "exp-20261209T051853Z-crowding_classifier-v1.0.0-23251aec",
+      "model_id": "crowding_classifier",
+      "model_version": "1.0.0",
+      "lifecycle_stage": "PRODUCTION",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "RETAIN_WITH_LIMITATIONS",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "json_path": "crowding_classifier/v1.0.0/exp-20261209T051853Z-crowding_classifier-v1.0.0-23251aec.json",
+      "md_path": "crowding_classifier/v1.0.0/exp-20261209T051853Z-crowding_classifier-v1.0.0-23251aec.md"
+    },
+    {
+      "experiment_id": "exp-20261209T051853Z-surge_detector-v0.1.0-legacy-d9b181f2",
+      "model_id": "surge_detector",
+      "model_version": "0.1.0-legacy",
+      "lifecycle_stage": "DEPRECATED",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "DEPRECATED",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "json_path": "surge_detector/v0.1.0-legacy/exp-20261209T051853Z-surge_detector-v0.1.0-legacy-d9b181f2.json",
+      "md_path": "surge_detector/v0.1.0-legacy/exp-20261209T051853Z-surge_detector-v0.1.0-legacy-d9b181f2.md"
+    },
+    {
+      "experiment_id": "exp-20261209T051853Z-surge_detector-v1.0.0-5cc0edaf",
+      "model_id": "surge_detector",
+      "model_version": "1.0.0",
+      "lifecycle_stage": "PRODUCTION",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "PROMOTE_CANDIDATE",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "json_path": "surge_detector/v1.0.0/exp-20261209T051853Z-surge_detector-v1.0.0-5cc0edaf.json",
+      "md_path": "surge_detector/v1.0.0/exp-20261209T051853Z-surge_detector-v1.0.0-5cc0edaf.md"
+    },
+    {
+      "experiment_id": "exp-20261209T051853Z-flow_pattern_clusterer-v1.0.0-d48640a4",
+      "model_id": "flow_pattern_clusterer",
+      "model_version": "1.0.0",
+      "lifecycle_stage": "PRODUCTION",
+      "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+      "decision": "RETAIN_WITH_LIMITATIONS",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "json_path": "flow_pattern_clusterer/v1.0.0/exp-20261209T051853Z-flow_pattern_clusterer-v1.0.0-d48640a4.json",
+      "md_path": "flow_pattern_clusterer/v1.0.0/exp-20261209T051853Z-flow_pattern_clusterer-v1.0.0-d48640a4.md"
+    }
+  ],
+  "updated_at_utc": "2026-12-09T05:18:53.989572+00:00"
+}

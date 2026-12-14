@@ -378,7 +378,9 @@ export const FLOW_CURRENT_POINT = { x: 55, y: 49, clusterId: 1 };
 
 export const CURRENT_PATTERN = {
   name: "Busy Evening",
-  confidence: 87,
+  centroidDistance: 0.42,
+  similarityScore: 0.70,
+  distanceMargin: 0.68,
   description:
     "Arrivals climb steadily from mid-afternoon, peak in the early evening, and taper off after 10 PM. Typical of weekday patterns with elevated ambulance volume.",
 };
@@ -387,7 +389,7 @@ export const CURRENT_PATTERN = {
 // Surge Detection page
 // ---------------------------------------------------------------------
 
-export const SURGE_DETECTION_MODEL = "Isolation Forest";
+export const SURGE_DETECTION_MODEL = "Hybrid K-Means and Statistical Surge Detector";
 
 export const SURGE_EXPLANATION =
   "The system compares current patient arrival behavior with historical patterns to identify unusual demand conditions.";
@@ -496,5 +498,5 @@ export const AI_MODEL_CONTEXT = [
   { label: "Waiting Time", model: "XGBoost Regressor" },
   { label: "Crowding Risk", model: "XGBoost Classifier" },
   { label: "Flow Pattern", model: "K-Means" },
-  { label: "Surge Detection", model: "Isolation Forest" },
+  { label: "Surge Detection", model: "Hybrid K-Means and Statistical Surge Detector" },
 ];

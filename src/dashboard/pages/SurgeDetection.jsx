@@ -7,7 +7,16 @@ import ModelBadge from "../components/ModelBadge";
 import AnomalyTimeline from "../components/AnomalyTimeline";
 import CentralContextBanner from "../components/CentralContextBanner";
 import OperationalStatusBanner from "../components/OperationalStatusBanner";
+import PredictionMetadata from "../components/PredictionMetadata";
+import ModelInfoPanel from "../components/ModelInfoPanel";
+import DataQualityWarning from "../components/DataQualityWarning";
+import PredictionExplanation from "../components/PredictionExplanation";
+import { EmptyState, ErrorState, LoadingState, UnavailableState } from "../components/OperationalStates";
+import { assessModuleDataQuality } from "../utils/dataQuality";
+import { isEngineFallbackOrFailed } from "../utils/uiStates";
 import { useMode } from "../../context/ModeContext";
+import { OperatingModePill } from "../components/OperatingModeIndicator";
+import { useModelMetadata } from "../../context/ModelMetadataContext";
 import { useERContext } from "../../context/ERContext";
 import {
   SURGE_STATUS as MOCK_STATUS,
@@ -26,43 +35,100 @@ const DEFAULT_TIMELINE = [
 const SEVERITY_TONE = { High: "red", Moderate: "amber", Low: "green" };
 
 export default function SurgeDetection() {
-  const { isRealMode, isDemoMode } = useMode();
-  const { predictions, operationalState, loading, error, lastUpdated, modelStatus, hasRunPredictions, updatePredictions } = useERContext();
+  const { mode, isRealMode, isDemoMode } = useMode();
+  const { getModelInfo } = useModelMetadata();
+  const {
+    predictions,
+    predictionMeta,
+    operationalState,
+    loading,
+    error,
+    lastUpdated,
+    lastRefreshedAt,
+    isCachedResponse,
+    cachedDisplayedAt,
+    modelStatus,
+    hasRunPredictions,
+    isStaleOnError,
+    retryPredictions,
+  } = useERContext();
 
-  const data = isRealMode ? predictions?.surge_detection || null : null;
+  const data = isRealMode ? predictions?.surge_detection || null : predictions?.surge_detection || null;
+  const moduleModelInfo = getModelInfo("high_demand_model", { predictionPayload: data, predictionMeta });
+  const moduleDataQuality = assessModuleDataQuality({
+    moduleKey: "surge_detection",
+    operationalState,
+    predictionPayload: data,
+    overviewPayload: predictions,
+    error,
+    isDemoMode,
+  });
 
+  const surgeFallback = isEngineFallbackOrFailed({ overviewPayload: predictions, engineKey: "surge_detection", modelPayload: data });
   const surgeStatus = (isRealMode
-    ? data
+    ? data && !surgeFallback.blocked
       ? {
           status: data.status,
+          alertState: data.alert_state || (data.is_surge ? "SURGE_DETECTED" : "NORMAL"),
           severity: data.severity,
-          normalRateValue: data.normal_arrival_rate || 28,
-          currentRateValue: `${Math.round(data.current_arrival_rate)}`,
+          normalRateValue: data.normal_arrival_rate ?? "--",
+          currentRateValue: data.current_arrival_rate != null ? `${Math.round(data.current_arrival_rate)}` : "--",
           rateUnit: "patients/hr",
-          deviation: data.deviation_percent,
-          detectedAt: data.detected_at,
+          deviation: data.deviation_percent ?? "--",
+          arrivalZ: typeof data.arrival_z_score === "number" ? data.arrival_z_score : null,
+          detectedAt: data.detected_at ?? "--",
           description: data.description,
           isSurge: data.is_surge,
+          isAvailable: true,
         }
       : {
           status: "--",
+          alertState: "--",
           severity: "--",
           normalRateValue: "--",
           currentRateValue: "--",
           rateUnit: "pts/hr",
           deviation: "--",
+          arrivalZ: null,
           detectedAt: "--",
-          description: "Predictions pending.",
+          description: "Surge detection is currently unavailable.",
           isSurge: false,
+          isAvailable: false,
         }
     : {
         ...MOCK_STATUS,
+        alertState: MOCK_STATUS.severity === "Low" ? "NORMAL" : "SURGE_DETECTED",
+        arrivalZ: null,
         isSurge: MOCK_STATUS.severity === "High" || MOCK_STATUS.severity === "Moderate",
+        isAvailable: true,
       });
 
-  const modelName = isRealMode ? data?.model_name || "DBSCAN Density Anomaly" : MOCK_MODEL;
-  const timelineData = data?.timeline || DEFAULT_TIMELINE;
-  const isSurge = surgeStatus.isSurge || surgeStatus.severity === "High" || surgeStatus.severity === "Moderate";
+  const modelName = isRealMode
+    ? data?.model_name || null
+    : data?.model_name || MOCK_MODEL;
+  const timelineData = isRealMode ? data?.timeline || [] : DEFAULT_TIMELINE;
+  const alertState = surgeStatus.alertState || (surgeStatus.isSurge ? "SURGE_DETECTED" : "NORMAL");
+  const isSurge = Boolean(surgeStatus.isSurge);
+  const isElevatedOrRecovery = !isSurge && (alertState === "ELEVATED_RISK" || alertState === "RECOVERY");
+  const badgeLabel =
+    alertState === "SURGE_DETECTED"
+      ? `${surgeStatus.severity} Surge`
+      : alertState === "ELEVATED_RISK"
+      ? "Elevated Risk"
+      : alertState === "RECOVERY"
+      ? "Surge Recovery"
+      : "Normal Baseline";
+  const badgeTone =
+    alertState === "SURGE_DETECTED"
+      ? SEVERITY_TONE[surgeStatus.severity] || "red"
+      : isElevatedOrRecovery
+      ? "amber"
+      : "green";
+  const triggeredSignals = Array.isArray(data?.triggered_signals)
+    ? data.triggered_signals
+    : [];
+  const signalMeta = data?.signals || null;
+  const policyThresholds = data?.policy_thresholds || null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -71,21 +137,12 @@ export default function SurgeDetection() {
         section="ANOMALY DETECTION"
         title="Patient Surge Detection"
         subtitle="Abnormal spikes in patient arrival velocity compared against expected operational baselines."
-        action={<ModelBadge model={modelName} />}
       />
 
+      <div className="-mt-3 flex justify-end"><OperatingModePill mode={mode} responseMode={data?.mode || predictionMeta?.mode || null} showPathway={false} /></div>
       <CentralContextBanner moduleName="Patient Surge Anomaly Detection" />
 
       {/* Mode / Error Banners */}
-      {isDemoMode && (
-        <div className="flex items-center justify-between rounded-md border border-amber/40 bg-amber-tint px-4 py-2.5 text-[12.5px] text-amber-dark">
-          <div className="flex items-center gap-2 font-medium">
-            <span className="rounded bg-amber px-2 py-0.5 text-[10.5px] font-bold text-white uppercase">DEMO MODE</span>
-            <span>Displaying synthetic surge detection metrics. Switch to REAL ML MODE for live operational anomaly detection.</span>
-          </div>
-        </div>
-      )}
-
       {isRealMode && (
         <OperationalStatusBanner
           loading={loading}
@@ -93,10 +150,64 @@ export default function SurgeDetection() {
           lastUpdated={lastUpdated}
           modelStatus={modelStatus}
           hasRunPredictions={hasRunPredictions}
+          isStaleOnError={isStaleOnError}
           moduleName="Surge"
-          onRetry={() => updatePredictions()}
+          onRetry={retryPredictions}
         />
       )}
+
+      <PredictionMetadata
+        source={modelName}
+        version={isRealMode ? data?.model_version : data?.model_version || "demo-1.0.0"}
+        validationStatus={isRealMode ? data?.validation_status : null}
+        mode={mode}
+        responseMode={data?.mode || predictionMeta?.mode || null}
+        generatedAt={data?.generated_at ?? (isRealMode ? null : predictionMeta?.generated_at)}
+        observationTimestamp={data?.observation_timestamp || predictions?.observation_timestamp || null}
+        lastRefreshedAt={lastRefreshedAt}
+        isCached={isCachedResponse}
+        cachedDisplayedAt={cachedDisplayedAt}
+        freshnessThresholds={predictions?.freshness_thresholds}
+      />
+
+      <ModelInfoPanel
+        modelKey="high_demand_model"
+        predictionPayload={data}
+        predictionMeta={predictionMeta}
+      />
+
+      <DataQualityWarning assessment={moduleDataQuality} />
+
+      {isRealMode && loading && !data ? (
+        <LoadingState
+          message="Fetching the latest surge detection screening..."
+          showSkeleton
+          skeletonVariant="cards"
+        />
+      ) : isRealMode && !surgeStatus.isAvailable ? (
+        error && !isStaleOnError ? (
+          <ErrorState
+            error={error}
+            serviceLabel="Surge detection service"
+            lastUpdated={lastUpdated}
+            onRetry={retryPredictions}
+          />
+        ) : surgeFallback.blocked ? (
+          <UnavailableState
+            title="Surge detection service is currently unavailable"
+            message="One or more required detection signals or surge engines are unavailable."
+            detail={surgeFallback.reason}
+            onRetry={retryPredictions}
+          />
+        ) : (
+          <EmptyState
+            title="No surge screening run yet"
+            message="Run live department predictions to evaluate arrival spikes and multi-signal surge criteria."
+            actionLabel="Run Predictions"
+            onAction={retryPredictions}
+          />
+        )
+      ) : null}
 
       {/* 2. PRIMARY RESULT & MAIN VISUALIZATION */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -108,8 +219,8 @@ export default function SurgeDetection() {
                 PRIMARY SURGE ANOMALY RESULT
               </span>
               <StatusBadge
-                label={isSurge ? `${surgeStatus.severity} Surge` : "Normal Baseline"}
-                tone={isSurge ? (SEVERITY_TONE[surgeStatus.severity] || "red") : "green"}
+                label={badgeLabel}
+                tone={badgeTone}
               />
             </div>
 
@@ -122,7 +233,8 @@ export default function SurgeDetection() {
                 <span className="text-[13px] font-semibold text-navy-soft">patients/hour</span>
               </div>
               <p className="mt-2 text-[12.5px] text-navy-muted">
-                Deviation: <strong className={isSurge ? "text-red font-semibold" : "text-navy"}>{surgeStatus.deviation}</strong>
+                Arrival Pace Difference:{" "}
+                <strong className={isSurge ? "text-red font-semibold" : "text-navy"}>{surgeStatus.deviation} vs typical hour</strong>
               </p>
             </div>
 
@@ -133,19 +245,45 @@ export default function SurgeDetection() {
               <div className="grid grid-cols-2 gap-2 text-[12px]">
                 <div className="rounded border border-border bg-bg p-2.5">
                   <span className="text-[10.5px] font-semibold text-navy-soft block">Expected Baseline</span>
-                  <span className="font-mono font-bold text-navy">{surgeStatus.normalRateValue || 28} pts/hr</span>
+                  <span className="font-mono font-bold text-navy">
+                    {surgeStatus.normalRateValue !== null && surgeStatus.normalRateValue !== undefined ? `${surgeStatus.normalRateValue} pts/hr` : "--"}
+                  </span>
                 </div>
                 <div className="rounded border border-border bg-bg p-2.5">
                   <span className="text-[10.5px] font-semibold text-navy-soft block">Detection Time</span>
-                  <span className="font-mono font-bold text-navy">{surgeStatus.detectedAt || "Live Stream"}</span>
+                  <span className="font-mono font-bold text-navy">{surgeStatus.detectedAt || "--"}</span>
                 </div>
               </div>
             </div>
           </div>
 
           <div className="mt-5 border-t border-border pt-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft block mb-1">DBSCAN Density Window</span>
-            <span className="font-mono text-xs text-navy-muted">eps = 0.5 | min_samples = 5</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft block mb-1.5">
+              Active Detection Signals
+            </span>
+            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+              <span className={`rounded px-2 py-0.5 border ${
+                triggeredSignals.includes("cluster_anomaly")
+                  ? "border-red/30 bg-red-tint text-red"
+                  : "border-border bg-bg text-navy-muted"
+              }`}>
+                Cluster Deviation: {triggeredSignals.includes("cluster_anomaly") ? "Triggered" : "Normal"}
+              </span>
+              <span className={`rounded px-2 py-0.5 border ${
+                triggeredSignals.includes("statistical_anomaly")
+                  ? "border-red/30 bg-red-tint text-red"
+                  : "border-border bg-bg text-navy-muted"
+              }`}>
+                Arrival Velocity: {triggeredSignals.includes("statistical_anomaly") ? "Triggered" : "Normal"}
+              </span>
+              <span className={`rounded px-2 py-0.5 border ${
+                triggeredSignals.includes("operational_threshold")
+                  ? "border-red/30 bg-red-tint text-red"
+                  : "border-border bg-bg text-navy-muted"
+              }`}>
+                Bed Occupancy: {triggeredSignals.includes("operational_threshold") ? "Triggered" : "Normal"}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -167,58 +305,52 @@ export default function SurgeDetection() {
             Supporting Operational Factors
           </h3>
           <p className="text-[12px] text-navy-muted">
-            Arrival velocity metrics evaluated by DBSCAN density anomaly clustering
+            Arrival velocity, operational demand cluster deviation, and bed occupancy evaluated together
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5 text-[13px]">
-          <div className="border-r border-border pr-4 last:border-r-0">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 text-[13px]">
+          <div className="rounded border border-border bg-bg p-3">
             <span className="text-[11px] text-navy-soft font-medium block">Observed Velocity</span>
             <span className="font-mono font-bold text-navy text-base">{surgeStatus.currentRateValue} pts/hr</span>
-            <span className="text-[11px] text-red block font-semibold">Elevated spike</span>
+            <span className="text-[11px] text-navy-muted block font-semibold">Reported arrival rate</span>
           </div>
 
-          <div className="border-r border-border pr-4 last:border-r-0">
+          <div className="rounded border border-border bg-bg p-3">
             <span className="text-[11px] text-navy-soft font-medium block">Expected Baseline</span>
-            <span className="font-mono font-bold text-navy text-base">{surgeStatus.normalRateValue || 28} pts/hr</span>
-            <span className="text-[11px] text-navy-muted block">Seasonal threshold</span>
+            <span className="font-mono font-bold text-navy text-base">{surgeStatus.normalRateValue || "--"} pts/hr</span>
+            <span className="text-[11px] text-navy-muted block">Typical range for hour</span>
           </div>
 
-          <div className="border-r border-border pr-4 last:border-r-0">
-            <span className="text-[11px] text-navy-soft font-medium block">Velocity Deviation</span>
+          <div className="rounded border border-border bg-bg p-3">
+            <span className="text-[11px] text-navy-soft font-medium block">Velocity Difference</span>
             <span className="font-mono font-bold text-navy text-base">{surgeStatus.deviation}</span>
-            <span className="text-[11px] text-red block font-semibold">Abnormal influx</span>
+            <span className="text-[11px] text-navy-muted block font-semibold">Vs typical baseline</span>
           </div>
 
-          <div className="border-r border-border pr-4 last:border-r-0">
+          <div className="rounded border border-border bg-bg p-3">
             <span className="text-[11px] text-navy-soft font-medium block">Waiting Population</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState?.patients_waiting || 24} pts</span>
-            <span className="text-[11px] text-amber-dark block font-semibold">Active queue strain</span>
+            <span className="font-mono font-bold text-navy text-base">{operationalState?.patients_waiting ?? "--"} pts</span>
+            <span className="text-[11px] text-amber-dark block font-semibold">Queue strain</span>
           </div>
 
-          <div>
+          <div className="rounded border border-border bg-bg p-3">
             <span className="text-[11px] text-navy-soft font-medium block">Severity Level</span>
             <span className="font-semibold text-navy text-base">{surgeStatus.severity}</span>
-            <span className="text-[11px] text-red block font-semibold">Anomaly active</span>
+            <span className="text-[11px] text-navy-muted block font-semibold">Alert assessment</span>
           </div>
         </div>
       </div>
 
-      {/* 4. OPERATIONAL INTERPRETATION */}
-      <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
-        <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy border-b border-border pb-3 mb-3">
-          Operational Interpretation
-        </h3>
-        <div className={`rounded border p-3.5 text-[13px] leading-relaxed ${
-          isSurge
-            ? "border-red/30 bg-red-tint text-red-dark"
-            : "border-teal/30 bg-teal-tint text-teal"
-        }`}>
-          {isSurge
-            ? `${surgeStatus.description || "Unusual influx of emergency arrivals detected exceeding baseline parameters."} Notify nursing supervisor, activate surge overflow bays, and evaluate on-call physician availability.`
-            : `Patient arrival velocity is within normal expected operational bounds. No anomaly mitigation required.`}
-        </div>
-      </div>
+      {/* 4. OPERATIONAL EXPLANATION */}
+      <PredictionExplanation
+        moduleKey="surge_detection"
+        predictionPayload={data}
+        operationalState={operationalState}
+        dataQualityAssessment={moduleDataQuality}
+        isDemoMode={isDemoMode}
+        title="Surge Detection Explanation"
+      />
 
       {/* 5. MODEL INFORMATION */}
       <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
@@ -229,28 +361,39 @@ export default function SurgeDetection() {
             </h3>
             <p className="text-[12px] text-navy-muted">Technical anomaly detection specifications</p>
           </div>
-          <ModelBadge model={modelName} />
+          <ModelBadge
+            model={modelName}
+            version={isRealMode ? data?.model_version : "demo-1.0.0"}
+            generatedAt={isRealMode ? data?.generated_at : null}
+            validationStatus={isRealMode ? data?.validation_status : null}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 text-[12.5px]">
           <div>
-            <span className="text-[11px] font-semibold text-navy-soft block">Anomaly Engine</span>
-            <span className="font-medium text-navy">DBSCAN Density Clustering</span>
+            <span className="text-[11px] font-semibold text-navy-soft block">Detection Engine</span>
+            <span className="font-medium text-navy">Hybrid K-Means &amp; Statistical Surge Detector</span>
           </div>
 
           <div>
-            <span className="text-[11px] font-semibold text-navy-soft block">Telemetry Source</span>
-            <span className="font-medium text-teal block">Live Velocity Stream Service</span>
+            <span className="text-[11px] font-semibold text-navy-soft block">Signal Pillars</span>
+            <span className="font-medium text-teal block">Cluster Distance + Arrival Rate + Occupancy</span>
           </div>
 
           <div>
-            <span className="text-[11px] font-semibold text-navy-soft block">Inference Latency</span>
-            <span className="font-mono font-medium text-navy">13.4 ms</span>
+            <span className="text-[11px] font-semibold text-navy-soft block">Baseline Reference</span>
+            <span className="font-medium text-navy">
+              {signalMeta?.statistical_anomaly?.baseline_range
+                ? `${signalMeta.statistical_anomaly.baseline_range} pts/hr diurnal norm`
+                : "Diurnal Arrival & K-Means Profiles"}
+            </span>
           </div>
 
           <div>
-            <span className="text-[11px] font-semibold text-navy-soft block">Hyperparameters</span>
-            <span className="font-mono text-[11.5px] text-navy-muted">eps: 0.5 | min_samples: 5</span>
+            <span className="text-[11px] font-semibold text-navy-soft block">Operational Thresholds</span>
+            <span className="font-mono text-[11.5px] text-navy-muted">
+              Dist &ge; {policyThresholds?.cluster_dist_surge ?? 3.67} | Z &ge; {policyThresholds?.z_surge ?? 2.5} | Occ &gt; {policyThresholds?.occupancy_elevated ?? 88}% (Elevated)
+            </span>
           </div>
         </div>
       </div>

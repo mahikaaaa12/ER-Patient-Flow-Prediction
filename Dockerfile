@@ -6,13 +6,15 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # Copy package lockfiles and install dependencies
-COPY erflow_project/package*.json ./
+COPY package*.json ./
 RUN npm ci
 
-# Copy frontend source code
-COPY erflow_project/ ./
+# Copy frontend source code and Vite config
+COPY index.html vite.config.js ./
+COPY public ./public
+COPY src ./src
 
-# Pass build environment variables to Vite
+# Pass build environment variables to Vite (never internal service tokens)
 ARG VITE_API_BASE_URL=http://localhost:8000
 ARG VITE_CHATBOT_API_URL=http://localhost:8001
 
@@ -26,7 +28,7 @@ RUN npm run build
 FROM nginx:alpine
 
 # Copy custom Nginx configuration
-COPY erflow_project/nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copy compiled static assets from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html

@@ -23,7 +23,7 @@ class EDCommandOrchestratorService:
     """
     ED Command & Workload Orchestrator Engine.
     Evaluates real operational telemetry and consumes real outputs from all 5 ML models
-    (LSTM forecast, XGBoost Regressor, XGBoost Classifier, K-Means, DBSCAN) to generate
+    (LSTM forecast, XGBoost Regressor, XGBoost Classifier, K-Means, Hybrid K-Means & Statistical Surge Detector) to generate
     an aggregated operational command state, staffing strain assessment, prioritized issues,
     and department-level resource allocation recommendations with full XAI explainability.
     """
@@ -71,14 +71,16 @@ class EDCommandOrchestratorService:
         if degraded_mode:
             logger.warning(f"[{req_id}] Orchestrator operating in DEGRADED MODE. Engine statuses: {engine_status}")
 
-        # 2. Extract operational variables & handle missing ML outputs gracefully
-        occ = float(getattr(state, "occupancy_percent", 78.0) or 0.0)
-        waiting = float(getattr(state, "patients_waiting", 24.0) or 0.0)
-        beds = float(getattr(state, "available_beds", 8.0) or 0.0)
-        arr_rate = float(getattr(state, "arrival_rate", 28.0) or 0.0)
-        acuity = float(getattr(state, "severity_level", 3.0) or 3.0)
-        docs = max(1.0, float(getattr(state, "available_doctors", 5.0) or 1.0))
-        nurses = max(1.0, float(getattr(state, "available_nurses", 9.0) or 1.0))
+        # 2. Extract operational variables & handle missing vs explicit zero accurately
+        occ = float(state.occupancy_percent) if state.occupancy_percent is not None else 78.0
+        waiting = float(state.patients_waiting) if state.patients_waiting is not None else 24.0
+        beds = float(state.available_beds) if state.available_beds is not None else 8.0
+        arr_rate = float(state.arrival_rate) if state.arrival_rate is not None else 28.0
+        acuity = float(state.severity_level) if state.severity_level is not None else 3.0
+        raw_docs = float(state.available_doctors) if state.available_doctors is not None else 5.0
+        raw_nurses = float(state.available_nurses) if state.available_nurses is not None else 9.0
+        docs = max(1.0, raw_docs)
+        nurses = max(1.0, raw_nurses)
 
         # Check validity of each ML engine independently
         is_fc_valid = (
@@ -155,7 +157,7 @@ class EDCommandOrchestratorService:
             weighted_sum += wait_weight * wait_factor
             total_weight += wait_weight
 
-        # Surge anomaly component (DBSCAN Anomaly Detector or Telemetry Spike)
+        # Surge anomaly component (Hybrid K-Means and Statistical Surge Detector or Telemetry Spike)
         if is_surge_valid and is_surge is not None:
             surge_weight = 0.10
             surge_val = 100.0 if is_surge else 0.0
@@ -214,7 +216,7 @@ class EDCommandOrchestratorService:
         action_statuses = {}
         try:
             from .action_queue_service import action_queue_service
-            action_statuses = {item_id: item.status.value for item_id, item in action_queue_service._actions.items()}
+            action_statuses = action_queue_service.get_action_statuses()
         except Exception as e:
             logger.debug(f"Could not load action statuses for prioritization: {e}")
 
@@ -230,7 +232,7 @@ class EDCommandOrchestratorService:
         # 6. Assemble Data Sources Used: NEVER claim an engine contributed if it was unavailable or failed
         data_sources_used = ["HospitalState Telemetry Feed"]
         if engine_status.get("forecast") in ["success", "demo"] and is_fc_valid:
-            data_sources_used.append("2-Layer Keras LSTM Neural Network (Arrival Forecast)")
+            data_sources_used.append("Statistical Direct Ridge Forecaster (Arrival Forecast)")
         if engine_status.get("waiting_time") in ["success", "demo"] and is_wt_valid:
             data_sources_used.append("Supervised XGBoost Regressor (Waiting Time)")
         if engine_status.get("crowding_risk") in ["success", "demo"] and is_crowd_valid:
@@ -238,7 +240,7 @@ class EDCommandOrchestratorService:
         if engine_status.get("flow_pattern") in ["success", "demo"]:
             data_sources_used.append("Unsupervised K-Means + PCA (Flow Pattern)")
         if engine_status.get("surge_detection") in ["success", "demo"] and is_surge_valid:
-            data_sources_used.append("Unsupervised DBSCAN (Surge Anomaly Detector)")
+            data_sources_used.append("Hybrid K-Means and Statistical Surge Detector")
         if (is_wt_valid or is_crowd_valid):
             data_sources_used.append("TreeSHAP Feature Attribution Layer (xai_explainer.py)")
 

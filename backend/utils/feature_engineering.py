@@ -3,7 +3,7 @@ Feature engineering and transformation utilities for ERFlow ML models.
 Reproduces exact preprocessing pipelines from:
 - AIML_Supervised.ipynb (Supervised XGBoost)
 - bootcampproject-lstm.ipynb (Deep Learning LSTM)
-- Unsupervised_Learning_Aparupa.ipynb (Unsupervised KMeans & DBSCAN)
+- Unsupervised_Learning_Aparupa.ipynb (Unsupervised K-Means + PCA & Standardized Surge Feature Engineering)
 """
 
 import math
@@ -36,6 +36,13 @@ def get_season_from_month(month: int) -> str:
         return "Fall"
 
 
+def _validate_operational_floats(fields: List[tuple]) -> None:
+    """Ensure engineered operational inputs are finite and non-negative (except severity_level)."""
+    for fname, fval in fields:
+        if not math.isfinite(fval) or (fname != "severity_level" and fval < 0.0):
+            raise ValueError(f"Invalid operational input '{fname}': {fval}")
+
+
 def engineer_supervised_features(state: Dict[str, Any]) -> pd.DataFrame:
     """
     Produce the 16 feature columns expected by preprocessor_reg.pkl:
@@ -45,23 +52,36 @@ def engineer_supervised_features(state: Dict[str, Any]) -> pd.DataFrame:
      'patients_per_bed', 'staff_total', 'patients_per_staff', 'season',
      'time_period']
     """
-    hour = int(state.get("hour_of_day") if state.get("hour_of_day") is not None else 12)
-    day = int(state.get("day_of_week") if state.get("day_of_week") is not None else 2)
+    raw_hour = state.get("hour_of_day")
+    hour = int(raw_hour) if raw_hour is not None else 12
+    raw_day = state.get("day_of_week")
+    day = int(raw_day) if raw_day is not None else 2
 
     is_weekend_val = state.get("is_weekend")
     is_weekend = int(is_weekend_val) if is_weekend_val is not None else (1 if day in [5, 6] else 0)
 
-    month = int(state.get("month") if state.get("month") is not None else 7)
-    season = state.get("season") or get_season_from_month(month)
-    time_period = state.get("time_period") or get_time_period(hour)
+    raw_month = state.get("month")
+    month = int(raw_month) if raw_month is not None else 7
+    season = state["season"] if state.get("season") is not None else get_season_from_month(month)
+    time_period = state["time_period"] if state.get("time_period") is not None else get_time_period(hour)
 
-    arrival_rate = float(state.get("arrival_rate") if state.get("arrival_rate") is not None else 20.0)
-    available_beds = float(state.get("available_beds") if state.get("available_beds") is not None else 10.0)
-    available_doctors = float(state.get("available_doctors") if state.get("available_doctors") is not None else 5.0)
-    available_nurses = float(state.get("available_nurses") if state.get("available_nurses") is not None else 8.0)
-    patients_waiting = float(state.get("patients_waiting") if state.get("patients_waiting") is not None else 15.0)
-    severity_level = float(state.get("severity_level") if state.get("severity_level") is not None else 3.0)
-    occupancy_percent = float(state.get("occupancy_percent") if state.get("occupancy_percent") is not None else 70.0)
+    arrival_rate = float(state["arrival_rate"]) if state.get("arrival_rate") is not None else 20.0
+    available_beds = float(state["available_beds"]) if state.get("available_beds") is not None else 10.0
+    available_doctors = float(state["available_doctors"]) if state.get("available_doctors") is not None else 5.0
+    available_nurses = float(state["available_nurses"]) if state.get("available_nurses") is not None else 8.0
+    patients_waiting = float(state["patients_waiting"]) if state.get("patients_waiting") is not None else 15.0
+    severity_level = float(state["severity_level"]) if state.get("severity_level") is not None else 3.0
+    occupancy_percent = float(state["occupancy_percent"]) if state.get("occupancy_percent") is not None else 70.0
+
+    _validate_operational_floats([
+        ("arrival_rate", arrival_rate),
+        ("available_beds", available_beds),
+        ("available_doctors", available_doctors),
+        ("available_nurses", available_nurses),
+        ("patients_waiting", patients_waiting),
+        ("severity_level", severity_level),
+        ("occupancy_percent", occupancy_percent),
+    ])
 
     patients_per_bed = patients_waiting / (available_beds + 1.0)
     staff_total = available_doctors + available_nurses
@@ -123,6 +143,19 @@ def engineer_unsupervised_features(state: Dict[str, Any]) -> pd.DataFrame:
         else (patients_waiting / (staff_total + 1.0))
     )
 
+    _validate_operational_floats([
+        ("arrival_rate", arrival_rate),
+        ("waiting_time_minutes", waiting_time_minutes),
+        ("severity_level", severity_level),
+        ("occupancy_percent", occupancy_percent),
+        ("available_beds", available_beds),
+        ("available_doctors", available_doctors),
+        ("available_nurses", available_nurses),
+        ("patients_waiting", patients_waiting),
+        ("patients_per_bed", patients_per_bed),
+        ("patients_per_staff", patients_per_staff),
+    ])
+
     data = {
         "arrival_rate": [arrival_rate],
         "waiting_time_minutes": [waiting_time_minutes],
@@ -183,3 +216,74 @@ def build_lstm_feature_row(
         rolling_mean_3h, rolling_mean_6h, rolling_mean_24h, rolling_std_24h,
         hour_sin, hour_cos, day_sin, day_cos, month_sin, month_cos
     ]
+
+
+LSTM_FEATURE_COLUMNS: List[str] = [
+    "arrival_rate",
+    "arrival_lag_1",
+    "arrival_lag_3",
+    "arrival_lag_6",
+    "arrival_lag_12",
+    "arrival_lag_24",
+    "arrival_lag_168",
+    "arrival_rolling_mean_3h",
+    "arrival_rolling_mean_6h",
+    "arrival_rolling_mean_24h",
+    "arrival_rolling_std_24h",
+    "hour_sin",
+    "hour_cos",
+    "day_sin",
+    "day_cos",
+    "month_sin",
+    "month_cos",
+]
+
+
+def build_lstm_feature_matrix(
+    rates: List[float],
+    hours: List[int],
+    days: List[int],
+    months: List[int],
+    sequence_length: int = 168,
+) -> pd.DataFrame:
+    """
+    Build the exact (sequence_length, 17) LSTM feature matrix in training-time column order
+    using causal pandas lags and rolling statistics over the provided sequence.
+    """
+    if not (len(rates) == len(hours) == len(days) == len(months)):
+        raise ValueError("rates, hours, days, and months must have equal length.")
+    if len(rates) < sequence_length:
+        raise ValueError(f"Expected at least {sequence_length} timesteps, got {len(rates)}.")
+
+    rates_arr = np.asarray(rates, dtype=np.float64)
+    if not np.all(np.isfinite(rates_arr)):
+        raise ValueError("Non-finite arrival_rate values encountered in LSTM input sequence.")
+    if np.any(rates_arr < 0):
+        raise ValueError("Negative arrival_rate values encountered in LSTM input sequence.")
+
+    s = pd.Series(rates_arr)
+    feat_df = pd.DataFrame(index=s.index)
+    feat_df["arrival_rate"] = s
+    for lag in (1, 3, 6, 12, 24, 168):
+        feat_df[f"arrival_lag_{lag}"] = s.shift(lag).bfill().fillna(s)
+
+    feat_df["arrival_rolling_mean_3h"] = s.rolling(3, min_periods=1).mean()
+    feat_df["arrival_rolling_mean_6h"] = s.rolling(6, min_periods=1).mean()
+    feat_df["arrival_rolling_mean_24h"] = s.rolling(24, min_periods=1).mean()
+    feat_df["arrival_rolling_std_24h"] = s.rolling(24, min_periods=2).std().fillna(0.0)
+
+    hrs = np.asarray(hours, dtype=np.float64)
+    dys = np.asarray(days, dtype=np.float64)
+    mns = np.asarray(months, dtype=np.float64)
+
+    feat_df["hour_sin"] = np.sin(2.0 * np.pi * hrs / 24.0)
+    feat_df["hour_cos"] = np.cos(2.0 * np.pi * hrs / 24.0)
+    feat_df["day_sin"] = np.sin(2.0 * np.pi * dys / 7.0)
+    feat_df["day_cos"] = np.cos(2.0 * np.pi * dys / 7.0)
+    feat_df["month_sin"] = np.sin(2.0 * np.pi * mns / 12.0)
+    feat_df["month_cos"] = np.cos(2.0 * np.pi * mns / 12.0)
+
+    window_df = feat_df.iloc[-sequence_length:][LSTM_FEATURE_COLUMNS].copy()
+    if not np.all(np.isfinite(window_df.to_numpy(dtype=np.float64))):
+        raise ValueError("Non-finite values generated in LSTM feature matrix.")
+    return window_df

@@ -1,0 +1,545 @@
+{
+  "manifest_version": "2.0.0",
+  "generated_at_utc": "2026-12-09T05:20:16.558971+00:00",
+  "runtime_requirements": {
+    "python": "3.11.9",
+    "numpy": "2.4.6",
+    "pandas": "3.0.5",
+    "scikit_learn": "1.6.1",
+    "xgboost": "2.1.4",
+    "joblib": "1.4.2",
+    "h5py": "3.14.0"
+  },
+  "verified_runtime": {
+    "python": "3.11.9",
+    "numpy": "2.4.6",
+    "pandas": "3.0.5",
+    "scikit_learn": "1.6.1",
+    "xgboost": "2.1.4",
+    "joblib": "1.4.2",
+    "h5py": "3.14.0"
+  },
+  "training_provenance": {},
+  "models": {
+    "waiting_time_regressor": {
+      "model_id": "waiting_time_regressor",
+      "monitoring_key": "waiting_time_model",
+      "model_name": "XGBoost Regressor",
+      "model_version": "1.0.0",
+      "model_type": "XGBoost Regressor",
+      "artifact_path": "supervised/final_xgb_regressor.pkl",
+      "sha256": "edbc3ace67b849b89035d7982d4547a584dfd652e90cf1fd7e89c1a7a0e9bde9",
+      "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+      "dataset_provenance_ref": "docs/DATASET_PROVENANCE.md",
+      "feature_schema_version": "supervised-v1.0",
+      "feature_columns": [
+        "hour_of_day",
+        "day_of_week",
+        "is_weekend",
+        "month",
+        "arrival_rate",
+        "available_beds",
+        "available_doctors",
+        "available_nurses",
+        "patients_waiting",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "staff_total",
+        "patients_per_staff",
+        "season",
+        "time_period"
+      ],
+      "preprocessing_dependencies": [
+        "supervised_preprocessor"
+      ],
+      "python_version": "3.11.9",
+      "original_training_python_version": "NOT RECORDED",
+      "library_versions": {
+        "xgboost": "2.1.4",
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "xgboost": "2.1.4 (booster [2,1,4])",
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "NOT RECORDED",
+      "evaluation_report": "ml_model/XGBOOST_WAITING_TIME_EVALUATION.md",
+      "validation_status": "PASS (PROTOTYPE READY - SYNTHETIC ONLY)",
+      "lifecycle_stage": "PRODUCTION",
+      "latest_experiment_id": "exp-20261209T051853Z-waiting_time_regressor-v1.0.0-0ef7aba3",
+      "experiments_index_ref": "ml_model/experiments/index.json"
+    },
+    "crowding_classifier": {
+      "model_id": "crowding_classifier",
+      "monitoring_key": "crowding_model",
+      "model_name": "XGBoost Classifier",
+      "model_version": "1.0.0",
+      "model_type": "XGBoost Classifier",
+      "artifact_path": "supervised/final_xgb_classifier.pkl",
+      "sha256": "d5f4a42741b66b012f2202942dd88227520cbeb26cad4ece4f3863755b4f57fa",
+      "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+      "dataset_provenance_ref": "docs/DATASET_PROVENANCE.md",
+      "feature_schema_version": "supervised-v1.0",
+      "feature_columns": [
+        "hour_of_day",
+        "day_of_week",
+        "is_weekend",
+        "month",
+        "arrival_rate",
+        "available_beds",
+        "available_doctors",
+        "available_nurses",
+        "patients_waiting",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "staff_total",
+        "patients_per_staff",
+        "season",
+        "time_period"
+      ],
+      "preprocessing_dependencies": [
+        "supervised_preprocessor",
+        "crowding_label_encoder"
+      ],
+      "python_version": "3.11.9",
+      "original_training_python_version": "NOT RECORDED",
+      "library_versions": {
+        "xgboost": "2.1.4",
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "xgboost": "2.1.4 (booster [2,1,4])",
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "NOT RECORDED",
+      "evaluation_report": "ml_model/XGBOOST_CROWDING_EVALUATION.md",
+      "validation_status": "PASS (PROTOTYPE READY - SYNTHETIC ONLY)",
+      "lifecycle_stage": "PRODUCTION",
+      "latest_experiment_id": "exp-20261209T051853Z-crowding_classifier-v1.0.0-23251aec",
+      "experiments_index_ref": "ml_model/experiments/index.json"
+    },
+    "flow_pattern_clusterer": {
+      "model_id": "flow_pattern_clusterer",
+      "monitoring_key": "flow_pattern_model",
+      "model_name": "K-Means Clustering",
+      "model_version": "1.0.0",
+      "model_type": "K-Means (K=3) + PCA (2D)",
+      "artifact_path": "unsupervised/kmeans_model.joblib",
+      "sha256": "18b2b94a170d956314bc6995a71206efcceae2417b2719fce0a9fab4b07fcaa1",
+      "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+      "dataset_provenance_ref": "docs/DATASET_PROVENANCE.md",
+      "feature_schema_version": "unsupervised-v1.0",
+      "feature_columns": [
+        "arrival_rate",
+        "waiting_time_minutes",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "patients_per_staff"
+      ],
+      "preprocessing_dependencies": [
+        "unsupervised_scaler",
+        "unsupervised_pca",
+        "unsupervised_cluster_profiles"
+      ],
+      "python_version": "3.11.9",
+      "original_training_python_version": "NOT RECORDED",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.5.0"
+      },
+      "trained_at": "NOT RECORDED",
+      "evaluation_report": "ml_model/ML_VALIDATION_REPORT.md",
+      "validation_status": "PASS (PROTOTYPE READY - SYNTHETIC ONLY)",
+      "lifecycle_stage": "PRODUCTION",
+      "latest_experiment_id": "exp-20261209T051853Z-flow_pattern_clusterer-v1.0.0-d48640a4",
+      "experiments_index_ref": "ml_model/experiments/index.json"
+    },
+    "surge_detector": {
+      "model_id": "surge_detector",
+      "monitoring_key": "high_demand_model",
+      "model_name": "Hybrid K-Means and Statistical Surge Detector",
+      "model_version": "1.0.0",
+      "model_type": "4-State Hybrid K-Means Tail + Diurnal Statistical Thresholds",
+      "artifact_path": null,
+      "sha256": null,
+      "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+      "dataset_provenance_ref": "docs/DATASET_PROVENANCE.md",
+      "feature_schema_version": "unsupervised-v1.0",
+      "feature_columns": [
+        "arrival_rate",
+        "waiting_time_minutes",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "patients_per_staff"
+      ],
+      "preprocessing_dependencies": [
+        "unsupervised_kmeans_model",
+        "unsupervised_scaler",
+        "unsupervised_cluster_profiles"
+      ],
+      "python_version": "3.11.9",
+      "original_training_python_version": "NOT RECORDED",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "numpy": "2.4.6"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.5.0"
+      },
+      "trained_at": "NOT RECORDED",
+      "evaluation_report": "ml_model/SURGE_DETECTION_EVALUATION.md",
+      "validation_status": "PASS (4-STATE CALIBRATED - SYNTHETIC ONLY)",
+      "lifecycle_stage": "PRODUCTION",
+      "latest_experiment_id": "exp-20261209T051853Z-surge_detector-v1.0.0-5cc0edaf",
+      "experiments_index_ref": "ml_model/experiments/index.json"
+    },
+    "patient_volume_ridge": {
+      "model_id": "patient_volume_ridge",
+      "monitoring_key": "patient_volume_model",
+      "model_name": "Statistical Direct Ridge Forecaster",
+      "model_version": "2.0.0",
+      "model_type": "Direct Multi-Horizon Ridge Regression (Causal 168h Features)",
+      "artifact_path": "deep_learning/statistical_direct_ridge.joblib",
+      "sha256": "d0209863621b762f7b781c3cc04841bef63833e0bc579a82ad77f22e3056f32a",
+      "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows; pre-test split)",
+      "dataset_provenance_ref": "docs/DATASET_PROVENANCE.md",
+      "feature_schema_version": "ridge-forecast-v2.0",
+      "feature_columns": [
+        "lag_0",
+        "lag_1",
+        "lag_2",
+        "lag_3",
+        "lag_6",
+        "lag_12",
+        "lag_24",
+        "lag_25",
+        "lag_48",
+        "lag_167",
+        "roll_mean_3",
+        "roll_mean_6",
+        "roll_mean_24",
+        "roll_mean_168",
+        "roll_std_24",
+        "causal_seas_24",
+        "causal_seas_168",
+        "hr_sin_1",
+        "hr_cos_1",
+        "hr_sin_2",
+        "hr_cos_2",
+        "dow_sin",
+        "dow_cos",
+        "mon_sin",
+        "mon_cos"
+      ],
+      "preprocessing_dependencies": [],
+      "python_version": "3.11.9",
+      "original_training_python_version": "3.11.9",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "numpy": "2.4.6",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "trained_at": "2026-12-09T04:34:29.759285+00:00",
+      "evaluation_report": "ml_model/FORECAST_MODEL_COMPARISON.md",
+      "validation_status": "PASS (PRIMARY PRODUCTION FORECASTER - SYNTHETIC ONLY)",
+      "lifecycle_stage": "PRODUCTION",
+      "latest_experiment_id": "exp-20261209T051853Z-patient_volume_ridge-v2.0.0-b376aac5",
+      "experiments_index_ref": "ml_model/experiments/index.json"
+    },
+    "patient_volume_lstm": {
+      "model_id": "patient_volume_lstm",
+      "monitoring_key": "patient_volume_lstm_legacy",
+      "model_name": "LSTM Neural Network (Legacy Comparison)",
+      "model_version": "1.0.0",
+      "model_type": "2-Layer LSTM (Pure-NumPy HDF5 Inference)",
+      "artifact_path": "deep_learning/er_patient_arrival_lstm.keras",
+      "sha256": "ee8890762a4594c84b96aa7723f4782bc8f3df9227effc92ada100b089a9097a",
+      "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+      "dataset_provenance_ref": "docs/DATASET_PROVENANCE.md",
+      "feature_schema_version": "lstm-v1.0",
+      "feature_columns": [
+        "arrival_rate",
+        "arrival_lag_1",
+        "arrival_lag_3",
+        "arrival_lag_6",
+        "arrival_lag_12",
+        "arrival_lag_24",
+        "arrival_lag_168",
+        "arrival_rolling_mean_3h",
+        "arrival_rolling_mean_6h",
+        "arrival_rolling_mean_24h",
+        "arrival_rolling_std_24h",
+        "hour_sin",
+        "hour_cos",
+        "day_sin",
+        "day_cos",
+        "month_sin",
+        "month_cos"
+      ],
+      "preprocessing_dependencies": [
+        "lstm_feature_scaler",
+        "lstm_target_scaler",
+        "lstm_config"
+      ],
+      "python_version": "3.11.9",
+      "original_training_python_version": "NOT RECORDED",
+      "library_versions": {
+        "numpy": "2.4.6",
+        "h5py": "3.14.0",
+        "scikit_learn": "1.6.1"
+      },
+      "original_training_library_versions": {
+        "keras": "3.13.2",
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "2026-08-28@16:21:38",
+      "evaluation_report": "ml_model/FORECAST_MODEL_COMPARISON.md",
+      "validation_status": "DEPRECATED (REPLACED BY STATISTICAL DIRECT RIDGE - UNDERPERFORMS ON 1h-24h)",
+      "lifecycle_stage": "DEPRECATED",
+      "latest_experiment_id": "exp-20261209T051853Z-patient_volume_lstm-v1.0.0-eb8bb407",
+      "experiments_index_ref": "ml_model/experiments/index.json"
+    }
+  },
+  "preprocessing_components": {
+    "supervised_preprocessor": {
+      "artifact_id": "supervised_preprocessor",
+      "artifact_type": "preprocessor",
+      "artifact_path": "supervised/preprocessor_reg.pkl",
+      "sha256": "79df72d068aa2c3b8b715dce30d33e46ae1fc2f04c9479451747662d2c30858c",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": "supervised-v1.0",
+      "expected_features": [
+        "hour_of_day",
+        "day_of_week",
+        "is_weekend",
+        "month",
+        "arrival_rate",
+        "available_beds",
+        "available_doctors",
+        "available_nurses",
+        "patients_waiting",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "staff_total",
+        "patients_per_staff",
+        "season",
+        "time_period"
+      ]
+    },
+    "crowding_label_encoder": {
+      "artifact_id": "crowding_label_encoder",
+      "artifact_type": "encoder",
+      "artifact_path": "supervised/label_encoder.pkl",
+      "sha256": "b45c34a44bc991e32ae19bdd627b03688fee095420d344168d436041c0916835",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": null,
+      "expected_features": null
+    },
+    "unsupervised_scaler": {
+      "artifact_id": "unsupervised_scaler",
+      "artifact_type": "scaler",
+      "artifact_path": "unsupervised/unsupervised_scaler.joblib",
+      "sha256": "0f28941f68c8f46286bbd4be86fc32c39a7e4ade8c7393c4cf08f693ee8dd90e",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.5.0"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": "unsupervised-v1.0",
+      "expected_features": [
+        "arrival_rate",
+        "waiting_time_minutes",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "patients_per_staff"
+      ]
+    },
+    "unsupervised_pca": {
+      "artifact_id": "unsupervised_pca",
+      "artifact_type": "pca",
+      "artifact_path": "unsupervised/pca_model.joblib",
+      "sha256": "13079d74ce4a3f44fd20c90304f8c0a63fcef32a99f8867ef4dfce401de03841",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.5.0"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": "unsupervised-v1.0",
+      "expected_features": null
+    },
+    "unsupervised_cluster_profiles": {
+      "artifact_id": "unsupervised_cluster_profiles",
+      "artifact_type": "metadata",
+      "artifact_path": "unsupervised/cluster_profiles.json",
+      "sha256": "287b450794a1eb4d4ceed410ba5864dee05b6a1a39420bd58131724d2f206f8a",
+      "library_versions": {},
+      "original_training_library_versions": {},
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": null,
+      "expected_features": null
+    },
+    "unsupervised_kmeans_model": {
+      "artifact_id": "unsupervised_kmeans_model",
+      "artifact_type": "model",
+      "artifact_path": "unsupervised/kmeans_model.joblib",
+      "sha256": "18b2b94a170d956314bc6995a71206efcceae2417b2719fce0a9fab4b07fcaa1",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.5.0"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": "unsupervised-v1.0",
+      "expected_features": [
+        "arrival_rate",
+        "waiting_time_minutes",
+        "severity_level",
+        "occupancy_percent",
+        "patients_per_bed",
+        "patients_per_staff"
+      ]
+    },
+    "lstm_feature_scaler": {
+      "artifact_id": "lstm_feature_scaler",
+      "artifact_type": "scaler",
+      "artifact_path": "deep_learning/er_feature_scaler.pkl",
+      "sha256": "0d697baa317cab44907466b2c3362745c09e21b84243cdc7792567eed5ebacd2",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": "lstm-v1.0",
+      "expected_features": [
+        "arrival_rate",
+        "arrival_lag_1",
+        "arrival_lag_3",
+        "arrival_lag_6",
+        "arrival_lag_12",
+        "arrival_lag_24",
+        "arrival_lag_168",
+        "arrival_rolling_mean_3h",
+        "arrival_rolling_mean_6h",
+        "arrival_rolling_mean_24h",
+        "arrival_rolling_std_24h",
+        "hour_sin",
+        "hour_cos",
+        "day_sin",
+        "day_cos",
+        "month_sin",
+        "month_cos"
+      ]
+    },
+    "lstm_target_scaler": {
+      "artifact_id": "lstm_target_scaler",
+      "artifact_type": "scaler",
+      "artifact_path": "deep_learning/er_target_scaler.pkl",
+      "sha256": "8f0af3a1d170d1f6b8cb2554f0bfcd9c3b326083d031e4dcc47bdae71b3318ef",
+      "library_versions": {
+        "scikit_learn": "1.6.1",
+        "joblib": "1.4.2"
+      },
+      "original_training_library_versions": {
+        "scikit_learn": "1.6.1"
+      },
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": null,
+      "expected_features": null
+    },
+    "lstm_config": {
+      "artifact_id": "lstm_config",
+      "artifact_type": "config",
+      "artifact_path": "deep_learning/er_lstm_config.json",
+      "sha256": "7e1fde29e825f386211e204b560c0baf51ddb65eb4163b24a323cd34be9c19e6",
+      "library_versions": {},
+      "original_training_library_versions": {},
+      "trained_at": "NOT RECORDED",
+      "feature_schema_version": "lstm-v1.0",
+      "expected_features": [
+        "arrival_rate",
+        "arrival_lag_1",
+        "arrival_lag_3",
+        "arrival_lag_6",
+        "arrival_lag_12",
+        "arrival_lag_24",
+        "arrival_lag_168",
+        "arrival_rolling_mean_3h",
+        "arrival_rolling_mean_6h",
+        "arrival_rolling_mean_24h",
+        "arrival_rolling_std_24h",
+        "hour_sin",
+        "hour_cos",
+        "day_sin",
+        "day_cos",
+        "month_sin",
+        "month_cos"
+      ]
+    }
+  },
+  "checksums_sha256": {
+    "data/ER_dataset.csv": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+    "deep_learning/er_arrival_forecast.csv": "0ff9f117fdb74f5340d7c4f19ec857f96213f2a6a1abcbc0c6bc1c0b994bba20",
+    "deep_learning/er_feature_scaler.pkl": "0d697baa317cab44907466b2c3362745c09e21b84243cdc7792567eed5ebacd2",
+    "deep_learning/er_lstm_config.json": "7e1fde29e825f386211e204b560c0baf51ddb65eb4163b24a323cd34be9c19e6",
+    "deep_learning/er_patient_arrival_lstm.keras": "ee8890762a4594c84b96aa7723f4782bc8f3df9227effc92ada100b089a9097a",
+    "deep_learning/er_target_scaler.pkl": "8f0af3a1d170d1f6b8cb2554f0bfcd9c3b326083d031e4dcc47bdae71b3318ef",
+    "deep_learning/lstm_comparative_evaluation.json": "55e3775f7b9da1aef494423e94ff209544dbd5cb2901f311bc0f2828697c0b68",
+    "deep_learning/lstm_test_predictions.csv": "061d60627121eb01ae28a0d5df4c3f4b6e3e243776cf1f39c3bad7e28714353e",
+    "deep_learning/lstm_test_results.csv": "71d0490d9a1677bad0fafc5dd90bb1095328f9864eb675609a9fde77009903bc",
+    "deep_learning/statistical_direct_ridge.joblib": "d0209863621b762f7b781c3cc04841bef63833e0bc579a82ad77f22e3056f32a",
+    "deep_learning_backup/er_arrival_forecast.csv": "60d190da2cf036080a355f20345811477765262e60416457e1e7adb273962097",
+    "deep_learning_backup/er_feature_scaler.pkl": "0d697baa317cab44907466b2c3362745c09e21b84243cdc7792567eed5ebacd2",
+    "deep_learning_backup/er_lstm_config.json": "7e1fde29e825f386211e204b560c0baf51ddb65eb4163b24a323cd34be9c19e6",
+    "deep_learning_backup/er_patient_arrival_lstm.keras": "513a9aaffe0f1a869d4f9dc8bc1a8c8973b15b7e6d4af9fc2354dc8bd5a6f8c0",
+    "deep_learning_backup/er_target_scaler.pkl": "8f0af3a1d170d1f6b8cb2554f0bfcd9c3b326083d031e4dcc47bdae71b3318ef",
+    "supervised/final_xgb_classifier.pkl": "d5f4a42741b66b012f2202942dd88227520cbeb26cad4ece4f3863755b4f57fa",
+    "supervised/final_xgb_regressor.pkl": "edbc3ace67b849b89035d7982d4547a584dfd652e90cf1fd7e89c1a7a0e9bde9",
+    "supervised/label_encoder.pkl": "b45c34a44bc991e32ae19bdd627b03688fee095420d344168d436041c0916835",
+    "supervised/preprocessor_reg.pkl": "79df72d068aa2c3b8b715dce30d33e46ae1fc2f04c9479451747662d2c30858c",
+    "unsupervised/cluster_profiles.json": "287b450794a1eb4d4ceed410ba5864dee05b6a1a39420bd58131724d2f206f8a",
+    "unsupervised/dbscan_params.json": "2325d4cad9fb5a00b4318768eec30e36b1612c65389fb5437183a80b81e6f94f",
+    "unsupervised/kmeans_model.joblib": "18b2b94a170d956314bc6995a71206efcceae2417b2719fce0a9fab4b07fcaa1",
+    "unsupervised/pca_model.joblib": "13079d74ce4a3f44fd20c90304f8c0a63fcef32a99f8867ef4dfce401de03841",
+    "unsupervised/unsupervised_scaler.joblib": "0f28941f68c8f46286bbd4be86fc32c39a7e4ade8c7393c4cf08f693ee8dd90e"
+  }
+}

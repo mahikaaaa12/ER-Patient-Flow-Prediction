@@ -1,0 +1,83 @@
+{
+  "report_schema_version": "1.0.0",
+  "model_id": "flow_pattern_clusterer",
+  "model_version": "1.0.0",
+  "experiment_id": "exp-20261209T051853Z-flow_pattern_clusterer-v1.0.0-d48640a4",
+  "model_algorithm": "K-Means (K=3) + PCA (2D) + StandardScaler",
+  "lifecycle_stage": "PRODUCTION",
+  "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+  "dataset_provenance_status": "UNKNOWN (synthetic 8,760 hourly rows; in-sample fit)",
+  "evaluation_nature": {
+    "synthetic_data_evaluation": true,
+    "unknown_provenance_evaluation": true,
+    "real_world_validation": false,
+    "clinical_validation": false
+  },
+  "feature_schema_version": "unsupervised-v1.0",
+  "evaluation_windows": {
+    "training_period": "2024-01-01 00:00:00 -> 2024-12-30 23:00:00 (All 8,760 rows - in-sample)",
+    "validation_period": "NOT RECORDED",
+    "calibration_period": "N/A",
+    "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+    "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+    "sample_counts": {
+      "in_sample_fit": 8760,
+      "test_slice": 1752
+    }
+  },
+  "training_configuration": {
+    "in_sample_full_dataset_fit": true,
+    "unused_csv_label": "flow_pattern_type"
+  },
+  "hyperparameters": {
+    "n_clusters": 3,
+    "pca_components": 2,
+    "notes": "Exact random_state NOT RECORDED"
+  },
+  "dependency_versions": {
+    "python": "3.11.9",
+    "numpy": "2.4.6",
+    "pandas": "3.0.5",
+    "scikit_learn": "1.6.1",
+    "xgboost": "2.1.4",
+    "joblib": "1.4.2"
+  },
+  "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+  "random_seed": "NOT RECORDED",
+  "evaluation_metrics": {
+    "silhouette_score": 0.2895,
+    "davies_bouldin_index": 1.1489
+  },
+  "baseline_comparisons": [
+    {
+      "role": "current_production",
+      "model_name": "K-Means (K=3) Test Slice (In-Sample Fitted)",
+      "model_version": "1.0.0",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "evaluation_window": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "metrics": {
+        "silhouette_score": 0.2895,
+        "davies_bouldin_index": 1.1489
+      }
+    }
+  ],
+  "selection_decision": {
+    "decision": "RETAIN_WITH_LIMITATIONS",
+    "reasoning": "Retained as operational demand-regime descriptor (geometric distance / inverse similarity index, non-probabilistic) with in-sample fit and synthetic caveats clearly documented.",
+    "supersedes_version": null,
+    "approved_by": "Phase 3 ML Architecture Audit",
+    "approval_timestamp": "2026-12-09T05:18:53.874561+00:00",
+    "leakage_audit_passed": true
+  },
+  "manifest_linkage": {
+    "manifest_version": "2.0.0",
+    "artifact_path": "unsupervised/kmeans_model.joblib",
+    "artifact_sha256": "18b2b94a170d956314bc6995a71206efcceae2417b2719fce0a9fab4b07fcaa1",
+    "checksum_verified": true,
+    "evaluation_report_ref": "ml_model/ML_VALIDATION_REPORT.md"
+  },
+  "known_limitations": [
+    "Fitted across 100% of all 8,760 rows (in-sample Silhouette 0.2895, not out-of-sample generalization).",
+    "When waiting_time_minutes is omitted at inference, consumes waiting_time_model prediction (cascaded dependency)."
+  ]
+}

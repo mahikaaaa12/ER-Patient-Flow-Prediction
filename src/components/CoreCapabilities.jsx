@@ -36,8 +36,8 @@ const CAPABILITIES = [
   {
     icon: Waves,
     title: "Patient Surge Detection",
-    description: "Detect unusual increases in patient arrivals.",
-    badge: "Isolation Forest",
+    description: "Detect unusual increases in patient arrivals using cluster deviation, statistical baselines, and occupancy rules.",
+    badge: "Hybrid K-Means & Statistical",
   },
   {
     icon: Bot,

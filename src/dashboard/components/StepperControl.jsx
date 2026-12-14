@@ -81,18 +81,18 @@ export default function StepperControl({
         </div>
       )}
 
-      <div className="flex h-8 items-center justify-between rounded-md border border-border bg-surface px-1 transition-colors hover:border-blue/40 focus-within:border-blue">
+      <div className="flex min-h-[42px] sm:min-h-[36px] sm:h-9 items-center justify-between rounded-md border border-border bg-surface px-1.5 sm:px-1 transition-colors hover:border-blue/40 focus-within:border-blue">
         <button
           type="button"
           onClick={handleDecrement}
           disabled={disabled || isMin}
           aria-label={`Decrease ${label || "value"}`}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border bg-bg text-navy transition-colors hover:border-blue/30 hover:bg-blue-tint hover:text-blue disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none"
+          className="flex h-8 w-8 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded border border-border bg-bg text-navy transition-colors hover:border-blue/30 hover:bg-blue-tint hover:text-blue disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none"
         >
-          <Minus className="h-3 w-3 stroke-[2]" />
+          <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3 stroke-[2]" />
         </button>
 
-        <div className="px-1.5 text-center truncate">
+        <div className="px-2 text-center truncate">
           {renderValueAndUnit()}
         </div>
 
@@ -101,9 +101,9 @@ export default function StepperControl({
           onClick={handleIncrement}
           disabled={disabled || isMax}
           aria-label={`Increase ${label || "value"}`}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border bg-bg text-navy transition-colors hover:border-blue/30 hover:bg-blue-tint hover:text-blue disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none"
+          className="flex h-8 w-8 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded border border-border bg-bg text-navy transition-colors hover:border-blue/30 hover:bg-blue-tint hover:text-blue disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none"
         >
-          <Plus className="h-3 w-3 stroke-[2]" />
+          <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3 stroke-[2]" />
         </button>
       </div>
 

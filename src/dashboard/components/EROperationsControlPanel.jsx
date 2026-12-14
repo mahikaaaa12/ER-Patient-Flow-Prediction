@@ -3,6 +3,7 @@ import { Sliders, RefreshCw, CheckCircle2, Play, Activity, Cpu } from "lucide-re
 import StepperControl from "./StepperControl";
 import { useERContext } from "../../context/ERContext";
 import { useMode } from "../../context/ModeContext";
+import { validateHospitalOperationalInput } from "../../services/apiError";
 
 // Debounce delay in ms - user must stop changing inputs for this long before
 // the context (and orchestrator) are updated.
@@ -13,6 +14,8 @@ export default function EROperationsControlPanel({ className = "" }) {
   const {
     operationalState,
     setOperationalState,
+    operationalStateConfirmed,
+    confirmOperationalState,
     updatePredictions,
     loading,
     error,
@@ -23,6 +26,7 @@ export default function EROperationsControlPanel({ className = "" }) {
   // Local draft - tracks what the user is currently editing WITHOUT
   // immediately broadcasting to ERContext on every stepper click.
   const [form, setForm] = useState(operationalState);
+  const [validationErrors, setValidationErrors] = useState({});
 
   // Track whether there are unsaved/uncommitted local changes
   const [hasPendingChange, setHasPendingChange] = useState(false);
@@ -72,15 +76,22 @@ export default function EROperationsControlPanel({ className = "" }) {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
     // After INPUT_DEBOUNCE_MS of inactivity, commit the change to context and trigger predictions
-    debounceTimerRef.current = setTimeout(async () => {
+    debounceTimerRef.current = setTimeout(() => {
+      const check = validateHospitalOperationalInput(updated);
+      setValidationErrors(check.errors);
+      if (!check.valid) {
+        setHasPendingChange(false);
+        debounceTimerRef.current = null;
+        return;
+      }
       if (isStateDifferent(updated, operationalState)) {
-        console.log("[CONTROL PANEL] Input settled & changed → updating context & requesting predictions:", updated);
+      console.log("[CONTROL PANEL] Input settled & changed → updating the operator draft:", updated);
         setOperationalState(updated);
         setHasPendingChange(false);
-        try {
-          await updatePredictions(updated);
-        } catch (err) {
-          console.warn("[CONTROL PANEL] Prediction update failed:", err.message);
+        if (!isRealMode) {
+          updatePredictions(updated).catch((err) => {
+            console.warn("[CONTROL PANEL] Demo prediction update failed:", err.message);
+          });
         }
       } else {
         console.log("[CONTROL PANEL] Input settled but values unchanged → skipping prediction request");
@@ -97,8 +108,14 @@ export default function EROperationsControlPanel({ className = "" }) {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
+    const check = validateHospitalOperationalInput(form);
+    setValidationErrors(check.errors);
+    if (!check.valid) {
+      return;
+    }
     console.log("[CONTROL PANEL] Manual 'Update All Predictions' clicked");
     setOperationalState(form);
+    confirmOperationalState();
     setHasPendingChange(false);
     await updatePredictions(form, true);
   };
@@ -122,9 +139,16 @@ export default function EROperationsControlPanel({ className = "" }) {
                   Pending…
                 </span>
               )}
+              {isRealMode && (
+                <span className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${operationalStateConfirmed ? "border-amber/40 bg-amber-tint text-amber-dark" : "border-border bg-bg text-navy-muted"}`}>
+                  {operationalStateConfirmed ? "Operator snapshot" : "Inputs unconfirmed"}
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-[12px] text-navy-soft">
-              Update central ER operational variables to synchronize all 5 ML prediction engines
+              {isRealMode
+                ? "Operator-entered snapshot; confirm with Update All Predictions. Live telemetry is not connected."
+                : "Update demonstration inputs to synchronize the prediction engines."}
             </p>
           </div>
         </div>
@@ -284,9 +308,31 @@ export default function EROperationsControlPanel({ className = "" }) {
           </button>
         </div>
 
+        {Object.keys(validationErrors).length > 0 && (
+          <div className="rounded-md border border-red/30 bg-red-tint p-2.5 text-[12px] text-red">
+            <div className="font-semibold">Please fix operational input values:</div>
+            <ul className="mt-1 list-disc pl-4 space-y-0.5">
+              {Object.entries(validationErrors).map(([fieldKey, msg]) => (
+                <li key={fieldKey}>
+                  <span className="font-mono font-semibold">{fieldKey}</span>: {msg}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {error && (
           <div className="rounded-md border border-red/30 bg-red-tint p-2.5 text-[12px] font-semibold text-red">
-            {error}
+            <div>{typeof error === "string" ? error : error?.message || "Prediction update failed."}</div>
+            {Array.isArray(error?.errors) && error.errors.length > 0 && (
+              <ul className="mt-1 list-disc pl-4 font-normal space-y-0.5">
+                {error.errors.map((errItem, idx) => (
+                  <li key={`${errItem.field || "field"}-${idx}`}>
+                    <span className="font-mono font-semibold">{errItem.field || "request"}</span>: {errItem.message}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </form>

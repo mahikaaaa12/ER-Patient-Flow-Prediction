@@ -1,0 +1,144 @@
+{
+  "report_schema_version": "1.0.0",
+  "model_id": "waiting_time_regressor",
+  "model_version": "1.0.0",
+  "experiment_id": "exp-20261209T051853Z-waiting_time_regressor-v1.0.0-0ef7aba3",
+  "model_algorithm": "XGBoost Regressor (Persisted Mean-Centered Artifact + Leak-Free Baseline Benchmark)",
+  "lifecycle_stage": "PRODUCTION",
+  "training_dataset_version": "ER_dataset.csv (origin UNKNOWN; synthetic 8,760 hourly rows)",
+  "dataset_provenance_status": "UNKNOWN (synthetic 8,760 hourly rows)",
+  "evaluation_nature": {
+    "synthetic_data_evaluation": true,
+    "unknown_provenance_evaluation": true,
+    "real_world_validation": false,
+    "clinical_validation": false
+  },
+  "feature_schema_version": "supervised-v1.0",
+  "evaluation_windows": {
+    "training_period": "2024-01-01 00:00:00 -> 2024-08-06 23:00:00",
+    "validation_period": "2024-08-07 00:00:00 -> 2024-10-18 23:00:00",
+    "calibration_period": "N/A",
+    "final_test_period": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+    "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+    "sample_counts": {
+      "train": 5256,
+      "validation": 1752,
+      "test": 1752
+    }
+  },
+  "training_configuration": {
+    "target_mean_offset": 43.35,
+    "persisted_artifact_random80_overlap_pct": 80.99,
+    "leak_free_benchmark_split": "chronological 60/20/20"
+  },
+  "hyperparameters": {
+    "max_depth": 3,
+    "learning_rate": 0.05,
+    "n_estimators": 200
+  },
+  "dependency_versions": {
+    "python": "3.11.9",
+    "numpy": "2.4.6",
+    "pandas": "3.0.5",
+    "scikit_learn": "1.6.1",
+    "xgboost": "2.1.4",
+    "joblib": "1.4.2"
+  },
+  "evaluation_timestamp": "2026-12-09T05:18:53.874561+00:00",
+  "random_seed": 42,
+  "evaluation_metrics": {
+    "xgb_chronological_tuned_leak_free": {
+      "mae": 4.161,
+      "rmse": 5.338,
+      "r2": 0.9741,
+      "median_ae": 3.5,
+      "bias": 0.082,
+      "max_error": 34.9,
+      "within_5_min_pct": 66.15,
+      "within_10_min_pct": 93.78
+    },
+    "xgb_persisted_artifact_audited_contaminated": {
+      "mae": 3.822,
+      "rmse": 4.829,
+      "r2": 0.9788,
+      "median_ae": 3.126,
+      "bias": 0.491,
+      "max_error": 19.92,
+      "within_5_min_pct": 70.49,
+      "within_10_min_pct": 95.83
+    }
+  },
+  "baseline_comparisons": [
+    {
+      "role": "baseline",
+      "model_name": "Mean Predictor",
+      "model_version": "baseline",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "evaluation_window": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "metrics": {
+        "mae": 24.427,
+        "rmse": 33.443,
+        "r2": -0.0166,
+        "median_ae": 19.491,
+        "bias": -4.278,
+        "max_error": 197.51,
+        "within_5_min_pct": 14.5,
+        "within_10_min_pct": 27.17
+      }
+    },
+    {
+      "role": "candidate",
+      "model_name": "Linear Regression (Clipped [5,240])",
+      "model_version": "0.1.0-cand",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "evaluation_window": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "metrics": {
+        "mae": 4.006,
+        "rmse": 5.144,
+        "r2": 0.976,
+        "median_ae": 3.346,
+        "bias": -0.255,
+        "max_error": 22.01,
+        "within_5_min_pct": 67.29,
+        "within_10_min_pct": 94.52
+      }
+    },
+    {
+      "role": "candidate",
+      "model_name": "Ridge Regression (alpha=5.0, Clipped [5,240])",
+      "model_version": "0.1.0-cand",
+      "dataset_sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+      "evaluation_window": "2024-10-19 00:00:00 -> 2024-12-30 23:00:00",
+      "metrics": {
+        "mae": 4.01,
+        "rmse": 5.153,
+        "r2": 0.9759,
+        "median_ae": 3.357,
+        "bias": -0.247,
+        "max_error": 23.17,
+        "within_5_min_pct": 67.52,
+        "within_10_min_pct": 94.46
+      }
+    }
+  ],
+  "selection_decision": {
+    "decision": "REPLACE_RECOMMENDED",
+    "reasoning": "Persisted v1.0.0 artifact used random_state=42 split (80.99% overlap with test rows) and hardcoded +43.35 offset. Leak-free Clipped Linear/Ridge (MAE 4.006, R2 0.9760) beats leak-free XGBoost (MAE 4.161, R2 0.9741) and is recommended after TreeSHAP/LinearExplainer sign-off.",
+    "supersedes_version": null,
+    "approved_by": "Phase 3 ML Architecture Audit",
+    "approval_timestamp": "2026-12-09T05:18:53.874561+00:00",
+    "leakage_audit_passed": true
+  },
+  "manifest_linkage": {
+    "manifest_version": "2.0.0",
+    "artifact_path": "supervised/final_xgb_regressor.pkl",
+    "artifact_sha256": "edbc3ace67b849b89035d7982d4547a584dfd652e90cf1fd7e89c1a7a0e9bde9",
+    "checksum_verified": true,
+    "evaluation_report_ref": "ml_model/XGBOOST_WAITING_TIME_EVALUATION.md"
+  },
+  "known_limitations": [
+    "Persisted v1.0.0 artifact trained on random_state=42 split overlapping 80.99% of chronological holdout.",
+    "Target generated via 5-variable linear equation + N(0,5) noise clipped [5,240]; ablation proves MAE triples (4.16 -> 12.23) without concurrent queue proxies.",
+    "Synthetic/unknown provenance only; no clinical EHR validation."
+  ]
+}

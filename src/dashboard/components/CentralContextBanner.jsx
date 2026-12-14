@@ -1,48 +1,43 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Activity, Sliders, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Sliders, ArrowRight } from "lucide-react";
 import { useERContext } from "../../context/ERContext";
+import { useMode } from "../../context/ModeContext";
 
-export default function CentralContextBanner({ moduleName = "Current Module" }) {
-  const { operationalState, lastUpdated, hasRunPredictions } = useERContext();
+export default function CentralContextBanner() {
+  const { operationalState, lastUpdated, hasRunPredictions, predictionMeta } = useERContext();
+  const { mode } = useMode();
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3.5 shadow-soft sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-bg text-blue">
-          <Activity className="h-4 w-4" strokeWidth={2} />
-        </span>
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-semibold text-navy">
-              Centralized Operational Context
-            </span>
-            <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-bold border ${
-              hasRunPredictions && lastUpdated
-                ? "bg-green-tint text-green border-green/30"
-                : "bg-amber-tint text-amber-dark border-amber/30"
-            }`}>
-              <CheckCircle2 className="h-3 w-3" />
-              {hasRunPredictions && lastUpdated ? `Synced ${lastUpdated}` : "Predictions Pending"}
-            </span>
-          </div>
-          <p className="mt-0.5 text-[12px] text-navy-soft">
-            <span className="font-semibold text-navy">Occupancy:</span> {operationalState.occupancy_percent}% |{" "}
-            <span className="font-semibold text-navy">Waiting Queue:</span> {operationalState.patients_waiting} pts |{" "}
-            <span className="font-semibold text-navy">Arrival Velocity:</span> {operationalState.arrival_rate} pts/hr |{" "}
-            <span className="font-semibold text-navy">Staffing:</span> {operationalState.available_doctors} docs / {operationalState.available_nurses} nurses
-          </p>
+    <section className="flex min-w-0 flex-col gap-2 rounded-lg border-l-2 border-blue/70 bg-blue-tint/40 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs font-semibold text-navy">Operational inputs</span>
+          <span
+            role="status"
+            className={`text-[11px] font-medium ${hasRunPredictions && lastUpdated ? "text-navy-soft" : "text-amber-dark"}`}
+          >
+            {hasRunPredictions && lastUpdated
+              ? `Prediction run ${lastUpdated} · ${predictionMeta?.mode || mode}`
+              : "Predictions pending"}
+          </span>
         </div>
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-navy-muted">
+          <span>Occupancy <strong className="font-medium text-navy">{operationalState.occupancy_percent}%</strong></span>
+          <span>Waiting <strong className="font-medium text-navy">{operationalState.patients_waiting}</strong></span>
+          <span>Arrivals <strong className="font-medium text-navy">{operationalState.arrival_rate}/h</strong></span>
+          <span>Staff <strong className="font-medium text-navy">{operationalState.available_doctors} MD · {operationalState.available_nurses} RN</strong></span>
+        </p>
       </div>
 
       <Link
         to="/dashboard"
-        className="inline-flex items-center gap-1.5 rounded-md border border-blue/30 bg-blue-tint px-3 py-1.5 text-[12px] font-semibold text-blue hover:bg-blue hover:text-white transition-colors shrink-0"
+        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-md px-2.5 text-[12px] font-semibold text-blue transition-colors hover:bg-white/70 sm:self-auto"
       >
         <Sliders className="h-3.5 w-3.5" />
-        <span>Modify in Overview</span>
+        <span>Adjust inputs</span>
         <ArrowRight className="h-3.5 w-3.5" />
       </Link>
-    </div>
+    </section>
   );
 }

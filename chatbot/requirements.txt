@@ -1,17 +1,17 @@
-fastapi>=0.110.0
-uvicorn[standard]>=0.28.0
-pydantic>=2.6.0
-pydantic-settings>=2.2.0
-python-dotenv>=1.0.0
-pytest>=8.0.0
-httpx>=0.27.0
-numpy>=1.26.0
-pandas>=2.2.0
-scikit-learn==1.6.1
-xgboost>=2.0.0,<3.0.0
-joblib>=1.4.0
-h5py>=3.10.0
+# ERFlow Production Chatbot & RAG Microservice Dependencies (Pinned Reproducible Set)
+# Target Python runtime: 3.11.9 (see chatbot/runtime.txt)
+# Shared API/core dependencies match backend/requirements.txt versions exactly.
+
+fastapi==0.141.1
+uvicorn[standard]==0.52.3
+pydantic==2.13.4
+pydantic-settings==2.15.0
+python-dotenv==1.2.2
+httpx==0.28.1
+PyJWT==2.13.0
+numpy==2.4.6
 
 # RAG Knowledge Retrieval Subsystem Dependencies
-chromadb>=0.4.0
-sentence-transformers>=2.2.0
+chromadb==1.5.9
+sentence-transformers==6.0.1
+torch==2.13.0

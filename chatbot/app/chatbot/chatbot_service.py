@@ -15,6 +15,7 @@ Preserves 100% of existing medical safety, ML prediction, and session memory log
 """
 
 import logging
+import uuid
 from typing import Dict, Any, Optional
 
 from app.chatbot.conversation_manager import conversation_manager
@@ -23,6 +24,7 @@ from app.chatbot.intent_detector import intent_detector
 from app.chatbot.response_generator import response_generator
 from app.chatbot.safety_guard import safety_guard
 from app.chatbot.query_router import query_router, QueryCategory
+from app.core.error_handling import get_request_id
 from app.ml_service.prediction_service import prediction_service
 from app.schemas.chat_schema import ChatRequest, ChatResponse
 from app.schemas.prediction_schema import Intent, PredictionRequest
@@ -83,6 +85,7 @@ class ChatbotService:
                 data=None,
                 confidence=1.0,
                 session_id=session_id,
+                request_id=get_request_id(),
             )
 
         # 3. Detect user intent
@@ -95,10 +98,16 @@ class ChatbotService:
         except ValueError:
             intent_enum = Intent.UNKNOWN
 
-        # 4. Check active session context for follow-up condition refinement & memory
-        active_context = self.conv_mgr.get_prediction_context(session_id)
-        lower_msg = clean_text.lower()
+        # 4. Check active session context for follow-up condition refinement & REAL/DEMO isolation
         req_context = dict(request.context or {})
+        raw_mode = req_context.get("mode") or (req_context.get("features") or {}).get("mode") or "REAL"
+        active_mode = "DEMO" if str(raw_mode).strip().lower() == "demo" else "REAL"
+        correlation_id = str(req_context.get("_request_id") or get_request_id() or f"chat-{uuid.uuid4().hex[:10]}")
+        req_context["_request_id"] = correlation_id
+        request.context = req_context
+
+        active_context = self.conv_mgr.get_prediction_context(session_id, expected_mode=active_mode)
+        lower_msg = clean_text.lower()
 
         if active_context and active_context.get("intent"):
             last_intent_str = active_context["intent"]
@@ -166,6 +175,8 @@ class ChatbotService:
                     data={"validation_failed": True, "clarification_needed": bool(validation.clarification_message)},
                     confidence=round(confidence, 2),
                     session_id=session_id,
+                    mode=active_mode,
+                    request_id=correlation_id,
                 )
 
             pred_req = PredictionRequest(
@@ -175,13 +186,16 @@ class ChatbotService:
             )
             prediction_result = self.pred_service.get_prediction(pred_req)
             if prediction_result.is_available and prediction_result.payload is not None:
-                data_payload = prediction_result.payload
+                data_payload = dict(prediction_result.payload) if isinstance(prediction_result.payload, dict) else prediction_result.payload
+                if isinstance(data_payload, dict):
+                    data_payload.setdefault("operating_mode", active_mode)
                 self.conv_mgr.update_prediction_context(
                     session_id=session_id,
                     intent=intent_enum.value,
                     inputs=request.context or {},
                     payload=data_payload,
                     time_window=(request.context or {}).get("time_window"),
+                    mode=active_mode,
                 )
 
             reply_text = self.resp_gen.generate_response(
@@ -214,8 +228,9 @@ class ChatbotService:
                 unique_sources = list(dict.fromkeys([c["source"] for c in citations if c.get("source")]))
                 sources_formatted = "\n".join([f"- {src}" for src in unique_sources]) if unique_sources else "- Knowledge Base Document"
                 
-                reply_text = f"{rag_context}\n\n**Sources:**\n{sources_formatted}"
+                reply_text = f"📚 **Retrieved Knowledge Base Context**:\n{rag_context}\n\n**Sources:**\n{sources_formatted}"
                 data_payload = {
+                    "source_type": "retrieved_knowledge",
                     "rag_retrieval": True,
                     "confidence_score": max_score,
                     "sources": unique_sources,
@@ -253,6 +268,8 @@ class ChatbotService:
             data=data_payload,
             confidence=round(confidence, 2),
             session_id=session_id,
+            mode=active_mode,
+            request_id=correlation_id,
         )
 
 

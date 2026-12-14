@@ -3,7 +3,8 @@ ERFlow Dynamic Operational Recommendation Engine.
 
 Provides an explainable, data-driven recommendation generation pipeline based on
 live Emergency Department telemetry and multi-model Machine Learning inference
-outputs (LSTM forecast, XGBoost Regressor, XGBoost Classifier, K-Means, DBSCAN).
+outputs (LSTM forecast, XGBoost Regressor, XGBoost Classifier, K-Means,
+and Hybrid K-Means + Statistical Surge Detector).
 
 CLINICAL & ADMINISTRATIVE SAFETY POLICY:
 1. Operational decision support only: Recommendations provide department-level
@@ -163,16 +164,8 @@ class EDRecommendationEngine:
                         return round(float(v), 2)
             return None
 
-        elif engine_key in ["flow_pattern", "flow_patterns"]:
-            flow = getattr(overview, "flow_pattern", None)
-            if flow and getattr(flow, "confidence", None) is not None:
-                val = float(flow.confidence)
-                if val > 1.0:
-                    val = val / 100.0
-                return round(val, 2)
-            return None
-
-        # Regression (waiting_time), LSTM (forecast), DBSCAN (surge_detection),
+        # Regression (waiting_time), LSTM (forecast), Hybrid Surge Detector (surge_detection),
+        # K-Means clustering (flow_pattern outputs geometric distance, NOT calibrated probability),
         # or pure telemetry rules do NOT output probability distributions
         return None
 
@@ -238,6 +231,34 @@ class EDRecommendationEngine:
 
         return round(max(0.0, min(100.0, score)), 1)
 
+    def _derive_default_signals(
+        self,
+        rec: RecommendationAction,
+        models: List[str],
+        fields: List[str],
+    ) -> List[str]:
+        """Ensure every recommendation identifies which model, statistical, or telemetry signals contributed."""
+        signals: List[str] = []
+        for m in models:
+            ml_lower = m.lower()
+            if "regressor" in ml_lower:
+                signals.append("ml_wait_time_regressor")
+            elif "classifier" in ml_lower:
+                signals.append("ml_crowding_classifier")
+            elif "lstm" in ml_lower:
+                signals.append("ml_lstm_arrival_forecast")
+            elif "surge" in ml_lower:
+                signals.append("hybrid_surge_detector")
+            elif "k-means" in ml_lower or "kmeans" in ml_lower:
+                signals.append("ml_kmeans_flow_pattern")
+        for fld in fields[:4]:
+            sig_name = f"telemetry_{fld}"
+            if sig_name not in signals:
+                signals.append(sig_name)
+        if not signals:
+            signals.append((rec.rule_id or rec.category or "operational").lower())
+        return signals
+
     def merge_recommendations(
         self,
         raw_recs: List[RecommendationAction],
@@ -257,7 +278,14 @@ class EDRecommendationEngine:
         merged: List[RecommendationAction] = []
         for rec_id, group in grouped.items():
             if len(group) == 1:
-                merged.append(group[0])
+                single = group[0]
+                if not getattr(single, "contributing_signals", None):
+                    single.contributing_signals = self._derive_default_signals(
+                        single,
+                        list(single.contributing_models or []),
+                        list(single.contributing_fields or []),
+                    )
+                merged.append(single)
                 continue
 
             # Sort group by severity descending, due time ascending
@@ -301,6 +329,17 @@ class EDRecommendationEngine:
                         seen_fields.add(fld)
                         merged_fields.append(fld)
 
+            # Combine contributing signals (after merged_models and merged_fields are resolved)
+            seen_signals = set()
+            merged_signals = []
+            for g in group:
+                for sig in getattr(g, "contributing_signals", None) or []:
+                    if sig not in seen_signals:
+                        seen_signals.add(sig)
+                        merged_signals.append(sig)
+            if not merged_signals:
+                merged_signals = self._derive_default_signals(primary, merged_models, merged_fields)
+
             # Combine contributing factors (unique by name, highest score)
             factor_map = {}
             for g in group:
@@ -343,6 +382,7 @@ class EDRecommendationEngine:
                 recommended_actions=merged_actions,
                 contributing_metrics=merged_metrics,
                 contributing_models=merged_models,
+                contributing_signals=merged_signals,
                 contributing_fields=merged_fields,
                 source_prediction=primary.source_prediction,
                 urgency=primary.urgency,
@@ -566,6 +606,8 @@ class EDRecommendationEngine:
         is_surge = bool(surge_obj.is_surge) if surge_obj and getattr(surge_obj, "is_surge", None) is not None else None
         surge_status = surge_obj.status if surge_obj and getattr(surge_obj, "status", None) else None
         surge_dev = surge_obj.deviation_percent if surge_obj and getattr(surge_obj, "deviation_percent", None) else None
+        surge_triggered_signals = list(getattr(surge_obj, "triggered_signals", None) or [])
+        surge_signals_map = getattr(surge_obj, "signals", None) or {}
 
         # Ratios
         doc_load_ratio = round(waiting / docs, 1)
@@ -597,7 +639,7 @@ class EDRecommendationEngine:
 
             inflow_desc = []
             if fc_inflow_rising and h3_arrivals is not None:
-                contributing_models.append("2-Layer Keras LSTM Neural Network (Arrival Forecast)")
+                contributing_models.append("Statistical Direct Ridge Forecaster (Arrival Forecast)")
                 contributing_fields.extend(["predicted_3h_arrivals", "forecast_trend"])
                 inflow_desc.append(f"Inflow projections indicate {round(h3_arrivals)} arrivals over next 3 hours (trend: {forecast_trend})")
             if telem_inflow_rising:
@@ -667,9 +709,9 @@ class EDRecommendationEngine:
                 metrics_record["crowding_status"] = "UNAVAILABLE"
 
             source_pred = (
-                "Supervised XGBoost Classifier & LSTM Forecast"
+                "Supervised XGBoost Classifier & Direct Ridge Forecast"
                 if (is_crowd_valid and is_fc_valid)
-                else ("2-Layer LSTM Neural Network" if is_fc_valid else "Department Bed Telemetry")
+                else ("Statistical Direct Ridge Forecaster" if is_fc_valid else "Department Bed Telemetry")
             )
 
             recommended_actions.append(
@@ -995,7 +1037,7 @@ class EDRecommendationEngine:
 
         # ==============================================================================
         # PATTERN 5: Sudden Influx Surge / Anomalous Arrival Spikes
-        # Consumes Unsupervised DBSCAN Surge Output
+        # Consumes Hybrid K-Means and Statistical Surge Detector Output
         # ==============================================================================
         model_surge = is_surge_valid and bool(is_surge)
         telem_surge = arr_rate >= th.arrival_critical
@@ -1005,20 +1047,39 @@ class EDRecommendationEngine:
             rule_id = "RULE_SURGE_ANOMALOUS_INFLUX"
 
             contributing_models = []
+            contributing_signals = []
             contributing_fields = ["arrival_rate"]
             if model_surge:
-                contributing_models.append("Unsupervised DBSCAN Anomaly Engine (Surge Detection)")
+                contributing_models.append("Hybrid K-Means and Statistical Surge Detector")
                 contributing_fields.extend(["is_surge", "surge_status", "deviation_percent"])
+                for sig_name in surge_triggered_signals:
+                    if sig_name not in contributing_signals:
+                        contributing_signals.append(sig_name)
+                if not contributing_signals:
+                    contributing_signals.append("hybrid_surge_signal")
+            if telem_surge:
+                contributing_signals.append("telemetry_arrival_critical")
+
+            signal_labels = {
+                "cluster_anomaly": "Cluster-Based Anomaly Signal (K-Means)",
+                "statistical_anomaly": "Statistical Arrival Anomaly Signal",
+                "operational_threshold": "Operational Occupancy Threshold Violation",
+                "hybrid_surge_signal": "Hybrid Surge Anomaly Signal",
+                "telemetry_arrival_critical": f"Critical Arrival Rate Telemetry (>={th.arrival_critical:.0f} pts/hr)",
+            }
+            active_signal_summary = ", ".join(signal_labels.get(s, s) for s in contributing_signals)
 
             rule_exp = (
-                f"Triggered by DBSCAN anomaly detection status '{surge_status}' "
-                f"or arrival velocity at {arr_rate:.0f} pts/hr (threshold: >={th.arrival_critical:.0f} pts/hr, deviation: {surge_dev})."
+                f"Triggered by Hybrid K-Means and Statistical Surge Detector status '{surge_status}' "
+                f"[{active_signal_summary}] at arrival velocity {arr_rate:.0f} pts/hr "
+                f"(threshold: >={th.arrival_critical:.0f} pts/hr, deviation: {surge_dev})."
                 if model_surge
-                else f"Triggered by arrival velocity at {arr_rate:.0f} pts/hr (threshold: >={th.arrival_critical:.0f} pts/hr; DBSCAN model unavailable)."
+                else f"Triggered by arrival velocity telemetry at {arr_rate:.0f} pts/hr (threshold: >={th.arrival_critical:.0f} pts/hr; surge detector unavailable)."
             )
 
             desc = (
-                f"Current arrival rate of {arr_rate:.0f} pts/hr deviates by {surge_dev} from expected hourly baseline."
+                f"Current arrival rate of {arr_rate:.0f} pts/hr deviates by {surge_dev} from expected hourly baseline "
+                f"(active signals: {active_signal_summary})."
                 if surge_dev is not None
                 else f"Current arrival rate of {arr_rate:.0f} pts/hr exceeds department critical threshold."
             )
@@ -1038,9 +1099,45 @@ class EDRecommendationEngine:
                 WorkloadFactor(name="Arrival Rate Velocity", impact="increases_pressure", contribution_score=arr_rate, detail=f"{arr_rate:.0f} arrivals per hour"),
             ]
             if model_surge:
-                surge_factors.append(
-                    WorkloadFactor(name="DBSCAN Anomaly Detector", impact="increases_pressure", contribution_score=100.0, detail=surge_status or "Surge Anomaly")
-                )
+                if "cluster_anomaly" in contributing_signals:
+                    c_info = surge_signals_map.get("cluster_anomaly", {})
+                    surge_factors.append(
+                        WorkloadFactor(
+                            name="Cluster-Based Anomaly Signal (K-Means)",
+                            impact="increases_pressure",
+                            contribution_score=95.0,
+                            detail=f"Nearest K-Means centroid distance {c_info.get('value', 'elevated')} >= {c_info.get('threshold', 3.67)}",
+                        )
+                    )
+                if "statistical_anomaly" in contributing_signals:
+                    s_info = surge_signals_map.get("statistical_anomaly", {})
+                    surge_factors.append(
+                        WorkloadFactor(
+                            name="Statistical Arrival Anomaly Signal",
+                            impact="increases_pressure",
+                            contribution_score=100.0,
+                            detail=f"Arrival velocity exceeds diurnal statistical upper threshold ({s_info.get('threshold', 'upper bound')} pts/hr)",
+                        )
+                    )
+                if "operational_threshold" in contributing_signals:
+                    o_info = surge_signals_map.get("operational_threshold", {})
+                    surge_factors.append(
+                        WorkloadFactor(
+                            name="Operational Occupancy Threshold Violation",
+                            impact="increases_pressure",
+                            contribution_score=90.0,
+                            detail=f"Occupancy {o_info.get('value', occ)}% > {o_info.get('threshold', 88.0)}%",
+                        )
+                    )
+                if "hybrid_surge_signal" in contributing_signals:
+                    surge_factors.append(
+                        WorkloadFactor(
+                            name="Hybrid K-Means & Statistical Surge Detector",
+                            impact="increases_pressure",
+                            contribution_score=100.0,
+                            detail=surge_status or "Surge Anomaly",
+                        )
+                    )
 
             action_items = [
                 "Activate Emergency Department Internal Surge Plan (Level 1) and notify the administrative nursing supervisor.",
@@ -1055,6 +1152,7 @@ class EDRecommendationEngine:
                     "is_surge": is_surge,
                     "surge_status": surge_status,
                     "deviation_percent": surge_dev,
+                    "triggered_signals": contributing_signals,
                 })
             else:
                 surge_metrics["surge_model_status"] = "UNAVAILABLE"
@@ -1071,12 +1169,13 @@ class EDRecommendationEngine:
                     recommended_actions=action_items,
                     contributing_metrics=surge_metrics,
                     contributing_models=contributing_models,
+                    contributing_signals=contributing_signals,
                     contributing_fields=contributing_fields,
-                    source_prediction="Unsupervised DBSCAN Anomaly Engine" if model_surge else "Telemetry Arrival Rate Spike",
+                    source_prediction="Hybrid K-Means and Statistical Surge Detector" if model_surge else "Telemetry Arrival Rate Spike",
                     urgency="IMMEDIATE",
                     due_in_minutes=10,
                     contributing_factors=surge_factors,
-                    reason=f"Arrival rate spike ({arr_rate:.0f} pts/hr) deviating from statistical baseline.",
+                    reason=f"Arrival rate spike ({arr_rate:.0f} pts/hr) deviating from statistical and cluster baselines ({active_signal_summary}).",
                     rule_id=rule_id,
                     rule_explanation=rule_exp,
                     forecast_horizon="1h",
@@ -1085,11 +1184,11 @@ class EDRecommendationEngine:
                     action_status="NEW",
                     confidence=get_confidence("surge_detection") if is_surge_valid else "HIGH",
                     explanation_detail=ExplanationDetail(
-                        detection_rationale=f"Arrival surge was detected because arrival velocity ({arr_rate:.0f} pts/hr) indicates an acute volume influx.",
+                        detection_rationale=f"Arrival surge was detected via: {active_signal_summary}.",
                         contributing_factors=surge_factors,
-                        strongest_influencer="Statistical evaluation of arrival rate velocity over rolling shift baseline.",
+                        strongest_influencer=active_signal_summary,
                         triggering_prediction=(
-                            f"DBSCAN Anomaly Engine status '{surge_status}' with deviation {surge_dev}."
+                            f"Hybrid K-Means & Statistical Surge Detector status '{surge_status}' (deviation {surge_dev}; signals: {', '.join(contributing_signals)})."
                             if model_surge
                             else f"Arrival rate telemetry at {arr_rate:.0f} pts/hr."
                         ),
@@ -1187,8 +1286,8 @@ class EDRecommendationEngine:
             )
 
         # ==============================================================================
-        # PATTERN 7: Upcoming Deep Learning Forecast Demand Peak
-        # Consumes 2-Layer Keras LSTM Neural Network Output
+        # PATTERN 7: Upcoming Arrival Forecast Demand Peak
+        # Consumes Statistical Direct Ridge Forecaster Output
         # ==============================================================================
         has_fc_peak = is_fc_valid and (
             (h3_arrivals is not None and h3_arrivals >= th.forecast_h3_warning)
@@ -1199,7 +1298,7 @@ class EDRecommendationEngine:
             fc_sev = "HIGH" if (h3_arrivals is not None and h3_arrivals >= th.forecast_h3_critical) else "MODERATE"
             rule_id = "RULE_LSTM_PEAK_FORECAST"
             rule_exp = (
-                f"Triggered by 2-Layer LSTM Neural Network projection of {round(h3_arrivals) if h3_arrivals else 'elevated'} arrivals in next 3 hours "
+                f"Triggered by Statistical Direct Ridge projection of {round(h3_arrivals) if h3_arrivals else 'elevated'} arrivals in next 3 hours "
                 f"(threshold: >={th.forecast_h3_warning:.0f}) with peak arrival rate of {peak_rate:.0f} pts/hr at {peak_time}."
             )
 
@@ -1209,13 +1308,13 @@ class EDRecommendationEngine:
                     category="FLOW",
                     severity=fc_sev,
                     title="Projected Arrival Influx Peak Ahead",
-                    description=f"2-Layer LSTM forecast projects {round(h3_arrivals) if h3_arrivals else 'elevated'} patient arrivals over next 3 hours, peaking at {peak_rate:.0f} pts/hr around {peak_time}.",
+                    description=f"Statistical Direct Ridge forecast projects {round(h3_arrivals) if h3_arrivals else 'elevated'} patient arrivals over next 3 hours, peaking at {peak_rate:.0f} pts/hr around {peak_time}.",
                     affected_metrics=["predicted_3h_arrivals", "predicted_peak_rate"],
                 )
             )
 
             forecast_factors = [
-                WorkloadFactor(name="2-Layer Keras LSTM Network", impact="increases_pressure", contribution_score=h3_arrivals or 0.0, detail=f"{round(h3_arrivals) if h3_arrivals else 0} arrivals projected in next 3-hour window"),
+                WorkloadFactor(name="Statistical Direct Ridge Forecaster", impact="increases_pressure", contribution_score=h3_arrivals or 0.0, detail=f"{round(h3_arrivals) if h3_arrivals else 0} arrivals projected in next 3-hour window"),
                 WorkloadFactor(name="Forecasted Peak Hour", impact="increases_pressure", contribution_score=peak_rate or 0.0, detail=f"Peak arrival rate of {peak_rate:.0f} pts/hr expected at {peak_time}"),
             ]
 
@@ -1233,7 +1332,7 @@ class EDRecommendationEngine:
                     priority=fc_sev,
                     severity=fc_sev,
                     title="Pre-Stage Treatment Bays & Restock Triage Supplies Ahead of Peak",
-                    description=f"Deep learning LSTM model forecasts a peak inflow rate of {peak_rate:.0f} pts/hr around {peak_time}.",
+                    description=f"Statistical Direct Ridge model forecasts a peak inflow rate of {peak_rate:.0f} pts/hr around {peak_time}.",
                     recommended_action=action_items[0],
                     recommended_actions=action_items,
                     contributing_metrics={
@@ -1242,9 +1341,9 @@ class EDRecommendationEngine:
                         "predicted_peak_time": peak_time,
                         "forecast_trend": forecast_trend,
                     },
-                    contributing_models=["2-Layer Keras LSTM Neural Network (Arrival Forecast)"],
+                    contributing_models=["Statistical Direct Ridge Forecaster (Arrival Forecast)"],
                     contributing_fields=["predicted_3h_arrivals", "predicted_peak_rate", "predicted_peak_time", "forecast_trend"],
-                    source_prediction="2-Layer Keras LSTM Neural Network",
+                    source_prediction="Statistical Direct Ridge Forecaster",
                     urgency="WITHIN 1 HOUR",
                     due_in_minutes=45,
                     contributing_factors=forecast_factors,
@@ -1257,10 +1356,10 @@ class EDRecommendationEngine:
                     action_status="NEW",
                     confidence=get_confidence("forecast"),
                     explanation_detail=ExplanationDetail(
-                        detection_rationale=f"Upcoming demand surge was detected by the 2-Layer LSTM model predicting {round(h3_arrivals) if h3_arrivals else 'elevated'} arrivals over the next 3 hours.",
+                        detection_rationale=f"Upcoming demand surge was detected by the Statistical Direct Ridge model predicting {round(h3_arrivals) if h3_arrivals else 'elevated'} arrivals over the next 3 hours.",
                         contributing_factors=forecast_factors,
-                        strongest_influencer=f"LSTM neural network sequence analysis indicates a peak arrival rate of {peak_rate:.0f} pts/hr at {peak_time}.",
-                        triggering_prediction=f"2-Layer Keras LSTM Neural Network 3-hour forecast ({round(h3_arrivals) if h3_arrivals else 'N/A'} arrivals, trend: {forecast_trend}).",
+                        strongest_influencer=f"Direct Ridge multi-horizon analysis indicates a peak arrival rate of {peak_rate:.0f} pts/hr at {peak_time}.",
+                        triggering_prediction=f"Statistical Direct Ridge Forecaster 3-hour forecast ({round(h3_arrivals) if h3_arrivals else 'N/A'} arrivals, trend: {forecast_trend}).",
                         expected_operational_condition=f"Arrival velocity is projected to increase around {peak_time}, creating localized intake pressure.",
                         staff_review_guidance="Staff should review supply cart stocking, trauma bay readiness, and upcoming shift handoff preparations.",
                     ),

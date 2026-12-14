@@ -1,11 +1,17 @@
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import attach_chatbot_auth
 from main import app
 from app.chatbot.safety_guard import SafetyGuard, safety_guard
 from app.schemas.chat_schema import ChatRequest
 from app.chatbot.chatbot_service import chatbot_service
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_chatbot_auth(client)
 
 
 # ==========================================================

@@ -31,7 +31,7 @@ class InputValidator:
 
     - Supervised Regressor (Waiting Time): 16 feature columns (0 <= hour <= 23, 0 <= day <= 6, 1 <= month <= 12, etc.)
     - Supervised Classifier (Crowding): 10 features & multiclass level mapping (Low, Moderate, High, Critical)
-    - Unsupervised DBSCAN (High Demand Surge): arrival_rate, occupancy_percent, hour_of_day boundaries
+    - Hybrid Surge Detector (High Demand Surge): arrival_rate, occupancy_percent, hour_of_day boundaries
     - Unsupervised K-Means + PCA (Flow Pattern): 6 operational strain metrics
     - Deep Learning LSTM (Patient Volume): 168-hour historical sequence window from project data
 

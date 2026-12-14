@@ -11,20 +11,42 @@ export default function TrendChart({
   valueSuffix = "",
   tickEvery,
   historicalLabel = "Observed",
+  intervalLabel = "Calibrated Prediction Interval",
 }) {
   const width = 100;
   const chartHeight = 100;
-  const values = data.map((d) => d.value);
-  const max = Math.max(...values);
-  const min = Math.min(0, ...values);
+  const allNums = [];
+  for (const d of data) {
+    allNums.push(d.value);
+    if (typeof d.upper === "number") allNums.push(d.upper);
+    if (typeof d.lower === "number") allNums.push(d.lower);
+  }
+  const max = Math.max(...allNums);
+  const min = Math.min(0, ...allNums);
   const range = max - min || 1;
   const step = data.length > 1 ? width / (data.length - 1) : 0;
 
+  const toY = (val) => chartHeight - ((val - min) / range) * chartHeight * 0.86 - 6;
+
   const points = data.map((d, i) => {
     const x = i * step;
-    const y = chartHeight - ((d.value - min) / range) * chartHeight * 0.86 - 6;
-    return [x, y];
+    return [x, toY(d.value)];
   });
+
+  const intervalEntries = data
+    .map((d, i) => (typeof d.lower === "number" && typeof d.upper === "number" ? { x: i * step, yLo: toY(d.lower), yHi: toY(d.upper) } : null))
+    .filter(Boolean);
+  const hasIntervalBand = intervalEntries.length >= 2;
+  const intervalBandPath = hasIntervalBand
+    ? [
+        ...intervalEntries.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.yHi.toFixed(2)}`),
+        ...intervalEntries
+          .slice()
+          .reverse()
+          .map((p) => `L${p.x.toFixed(2)},${p.yLo.toFixed(2)}`),
+        "Z",
+      ].join(" ")
+    : null;
 
   const path = points
     .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`)
@@ -57,12 +79,12 @@ export default function TrendChart({
     .filter((i) => i % gap === 0 || i === data.length - 1);
 
   return (
-    <div>
-      <div style={{ height }} className="w-full">
+    <div className="w-full min-w-0">
+      <div style={{ height }} className="w-full overflow-hidden rounded-sm">
         <svg
           viewBox={`0 0 ${width} ${chartHeight}`}
           preserveAspectRatio="none"
-          className="h-full w-full overflow-visible"
+          className="h-full w-full"
           aria-hidden="true"
         >
           <defs>
@@ -86,6 +108,9 @@ export default function TrendChart({
           ))}
 
           <path d={areaPath} fill="url(#trendFill)" />
+          {intervalBandPath && (
+            <path d={intervalBandPath} fill={forecastColor} fillOpacity="0.18" />
+          )}
           <path
             d={observedPath}
             fill="none"
@@ -109,14 +134,14 @@ export default function TrendChart({
         </svg>
       </div>
 
-      <div className="mt-2 flex justify-between text-[10.5px] font-medium text-navy-soft sm:text-[11px]">
+      <div className="mt-2 flex flex-wrap justify-between gap-x-2 gap-y-1 text-[10.5px] font-medium text-navy-soft sm:text-[11px]">
         {tickIndices.map((i) => (
-          <span key={i}>{data[i].t}</span>
+          <span key={i} className="truncate">{data[i].t}</span>
         ))}
       </div>
 
       {showLegend && (
-        <div className="mt-2 flex items-center gap-4 text-[11px] font-medium text-navy-soft">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-navy-soft">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-3 rounded-full" style={{ background: color }} />
             {hasForecast ? historicalLabel : "Value"}
@@ -126,6 +151,12 @@ export default function TrendChart({
             <span className="inline-flex items-center gap-1.5">
               <span className="h-0.5 w-3 rounded-full" style={{ background: forecastColor }} />
               Forecast
+            </span>
+          )}
+          {hasIntervalBand && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-3 rounded-sm" style={{ background: forecastColor, opacity: 0.25 }} />
+              {intervalLabel}
             </span>
           )}
         </div>

@@ -37,10 +37,14 @@ import PageCard from "../components/PageCard";
 import ModelBadge from "../components/ModelBadge";
 import StatusBadge from "../components/StatusBadge";
 import OperationalStatusBanner from "../components/OperationalStatusBanner";
+import { LoadingState, EmptyState, ErrorState, DegradedState } from "../components/OperationalStates";
+import { canTriggerManualRetry } from "../utils/uiStates";
 import EROperationsControlPanel from "../components/EROperationsControlPanel";
 import { useMode } from "../../context/ModeContext";
 import { useERContext } from "../../context/ERContext";
+import { useAuth } from "../../context/AuthContext";
 import { erflowApi } from "../../services/api";
+import { isAbortError } from "../../services/apiError";
 
 const METRIC_LABELS = {
   occupancy_percent: { label: "Bed Occupancy", unit: "%" },
@@ -219,8 +223,14 @@ export default function EDCommandOrchestrator() {
     lastUpdated,
     modelStatus,
     hasRunPredictions,
+    isStaleOnError,
+    consecutiveRetries,
     updatePredictions,
+    retryPredictions,
   } = useERContext();
+  const { hasPermission } = useAuth();
+  const canAckActions = hasPermission("action_queue:acknowledge");
+  const canManageActions = hasPermission("action_queue:manage");
 
   const [orchData, setOrchData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -248,6 +258,8 @@ export default function EDCommandOrchestrator() {
   const [actionFilter, setActionFilter] = useState("ALL");
   const [actionQueueData, setActionQueueData] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState(null);
+  const [actionRetries, setActionRetries] = useState(0);
   const [actionStatuses, setActionStatuses] = useState(() => {
     try {
       const saved = localStorage.getItem("erflow_action_statuses") || sessionStorage.getItem("erflow_action_statuses");
@@ -270,18 +282,51 @@ export default function EDCommandOrchestrator() {
   };
 
 
-  // Refs for tracking input snapshot comparison and preventing race conditions
+  // Refs for tracking input snapshot comparison, active mode, abort control, and race conditions
   const prevInputSignatureRef = useRef("");
   const activeRequestIdRef = useRef(0);
   const isCalculatingRef = useRef(false);
   const isMountedRef = useRef(true);
+  const orchAbortRef = useRef(null);
+  const actionQueueAbortRef = useRef(null);
+  const isRealModeRef = useRef(isRealMode);
+  const prevModeRef = useRef(isRealMode);
+  isRealModeRef.current = isRealMode;
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (orchAbortRef.current) {
+        orchAbortRef.current.abort();
+      }
+      if (actionQueueAbortRef.current) {
+        actionQueueAbortRef.current.abort();
+      }
     };
   }, []);
+
+  // Immediately invalidate previous-mode orchestrator state on mode switch
+  useEffect(() => {
+    if (prevModeRef.current !== isRealMode) {
+      prevModeRef.current = isRealMode;
+      if (orchAbortRef.current) {
+        orchAbortRef.current.abort();
+        orchAbortRef.current = null;
+      }
+      if (actionQueueAbortRef.current) {
+        actionQueueAbortRef.current.abort();
+        actionQueueAbortRef.current = null;
+      }
+      isCalculatingRef.current = false;
+      prevInputSignatureRef.current = "";
+      setOrchData(null);
+      setActionQueueData(null);
+      setError(null);
+      setActionError(null);
+      setActionRetries(0);
+    }
+  }, [isRealMode]);
 
   const getInputSignature = (state, isReal, preds = predictions) => {
     if (!state) return "";
@@ -311,13 +356,22 @@ export default function EDCommandOrchestrator() {
   // Fetch Action Queue from API or build fallback
   const fetchActionQueue = async (filter = actionFilter, currentOrchData = orchData) => {
     if (!isMountedRef.current) return;
+    if (actionQueueAbortRef.current) {
+      actionQueueAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    actionQueueAbortRef.current = controller;
+    const dispatchedMode = isRealMode;
+
     setActionLoading(true);
+    setActionError(null);
     try {
-      if (isRealMode) {
+      if (dispatchedMode) {
         // Fetch persisted action queue using GET request without triggering ML calculation
-        const res = await erflowApi.getActionQueue(null, filter);
-        if (!isMountedRef.current) return;
+        const res = await erflowApi.getActionQueue(null, filter, { signal: controller.signal });
+        if (!isMountedRef.current || controller.signal.aborted || isRealModeRef.current !== true) return;
         setActionQueueData(res);
+        setActionRetries(0);
         if (res?.actions) {
           setActionStatuses((prev) => {
             const next = { ...prev };
@@ -394,9 +448,16 @@ export default function EDCommandOrchestrator() {
         });
       }
     } catch (err) {
-      console.warn("Failed to fetch Action Queue:", err.message);
+      if (isAbortError(err) || controller.signal.aborted) {
+        return;
+      }
+      if (isMountedRef.current && isRealModeRef.current === dispatchedMode) {
+        setActionError(err);
+      }
     } finally {
-      setActionLoading(false);
+      if (isMountedRef.current && !controller.signal.aborted && isRealModeRef.current === dispatchedMode) {
+        setActionLoading(false);
+      }
     }
   };
 
@@ -431,6 +492,13 @@ export default function EDCommandOrchestrator() {
       console.log("[ORCHESTRATOR] Input or prediction snapshot changed → calculation started");
     }
 
+    if (orchAbortRef.current) {
+      orchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    orchAbortRef.current = controller;
+    const targetIsReal = isRealMode;
+
     prevInputSignatureRef.current = currentSig;
     const reqId = ++activeRequestIdRef.current;
     isCalculatingRef.current = true;
@@ -445,9 +513,9 @@ export default function EDCommandOrchestrator() {
         predictions: predictions || undefined,
       };
 
-      if (isRealMode) {
+      if (targetIsReal) {
         console.log("[ORCHESTRATOR] API Call: POST /api/orchestrator/analyze with centralized predictions", payload);
-        resData = await erflowApi.getOrchestratorAnalysis(payload);
+        resData = await erflowApi.getOrchestratorAnalysis(payload, { signal: controller.signal });
       } else {
         const occ = operationalState.occupancy_percent || 78;
         const waiting = operationalState.patients_waiting || 24;
@@ -613,7 +681,12 @@ export default function EDCommandOrchestrator() {
         };
       }
 
-      if (isMountedRef.current && reqId === activeRequestIdRef.current) {
+      if (
+        isMountedRef.current &&
+        !controller.signal.aborted &&
+        reqId === activeRequestIdRef.current &&
+        targetIsReal === isRealModeRef.current
+      ) {
         setOrchData(resData);
         const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         setLastEvaluatedTime(now);
@@ -622,13 +695,23 @@ export default function EDCommandOrchestrator() {
         console.log(`[ORCHESTRATOR] Discarding outdated evaluation response #${reqId} (active is #${activeRequestIdRef.current})`);
       }
     } catch (err) {
+      if (
+        err?.isAborted ||
+        err?.name === "AbortError" ||
+        controller.signal.aborted ||
+        targetIsReal !== isRealModeRef.current
+      ) {
+        return;
+      }
       if (isMountedRef.current && reqId === activeRequestIdRef.current) {
-        console.warn("Orchestrator API call failed:", err.message);
-        setError(err.message || "Failed to retrieve orchestrator analysis");
+        setError(err);
       }
     } finally {
       if (reqId === activeRequestIdRef.current) {
         isCalculatingRef.current = false;
+        if (orchAbortRef.current === controller) {
+          orchAbortRef.current = null;
+        }
         if (isMountedRef.current) {
           setLoading(false);
         }
@@ -972,9 +1055,20 @@ export default function EDCommandOrchestrator() {
           lastUpdated={lastUpdated}
           modelStatus={modelStatus}
           hasRunPredictions={hasRunPredictions}
+          isStaleOnError={isStaleOnError}
+          consecutiveRetries={consecutiveRetries}
+          moduleName="ED Command Orchestrator"
           onRetry={() => {
+            retryPredictions();
             runOrchestratorEvaluation(true);
           }}
+        />
+      )}
+
+      {isRealMode && !erError && !error && orchData?.degraded_mode && (
+        <DegradedState
+          variant="partial"
+          message="Orchestrator telemetry indicates partial model degradation. Conservative operational heuristics are shown alongside available model signals."
         />
       )}
 
@@ -1008,7 +1102,7 @@ export default function EDCommandOrchestrator() {
               </span>
               <div className="flex items-baseline justify-end gap-1.5 mt-0.5">
                 <span className="font-mono text-3xl font-bold text-navy">
-                  {orchData?.overall_pressure_score ?? 68.5}
+                  {orchData?.overall_pressure_score ?? "--"}
                 </span>
                 <span className="text-[13px] font-semibold text-navy-soft">/ 100</span>
               </div>
@@ -1616,11 +1710,11 @@ export default function EDCommandOrchestrator() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setActiveWhyModal(rec)}
-                            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-[11.5px] font-semibold text-navy hover:bg-bg hover:text-blue transition-colors"
+                            className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 sm:py-1 text-[11.5px] font-semibold text-navy hover:bg-bg hover:text-blue transition-colors"
                           >
                             <HelpCircle className="h-3.5 w-3.5 text-blue" />
                             Why?
@@ -1629,7 +1723,7 @@ export default function EDCommandOrchestrator() {
                           <button
                             type="button"
                             onClick={() => handleSimulateRecommendation(rec)}
-                            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-[11.5px] font-semibold text-navy hover:bg-bg hover:text-teal transition-colors"
+                            className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 sm:py-1 text-[11.5px] font-semibold text-navy hover:bg-bg hover:text-teal transition-colors"
                           >
                             <Sliders className="h-3.5 w-3.5 text-teal" />
                             Simulate
@@ -1651,13 +1745,15 @@ export default function EDCommandOrchestrator() {
                                   "{ackRecord.resolution_notes}"
                                 </span>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateActionStatus(rec.id, "NEW")}
-                                className="text-[9.5px] font-bold text-navy-muted hover:text-blue underline mt-0.5"
-                              >
-                                Reopen Issue
-                              </button>
+                              {canManageActions && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateActionStatus(rec.id, "NEW")}
+                                  className="text-[9.5px] font-bold text-navy-muted hover:text-blue underline mt-0.5"
+                                >
+                                  Reopen Issue
+                                </button>
+                              )}
                             </div>
                           ) : isAck ? (
                             <div className="flex flex-col items-end gap-1">
@@ -1666,14 +1762,16 @@ export default function EDCommandOrchestrator() {
                                   <CheckCircle2 className="h-3.5 w-3.5 text-green" />
                                   <span>Acknowledged</span>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenResolveModal(rec)}
-                                  className="inline-flex items-center gap-1 rounded-md border border-navy/20 bg-navy px-2.5 py-1 text-[11px] font-bold text-white shadow-xs hover:bg-navy-muted transition-colors"
-                                >
-                                  <Check className="h-3 w-3" />
-                                  Mark Resolved
-                                </button>
+                                {canManageActions && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenResolveModal(rec)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-navy/20 bg-navy px-2.5 py-1 text-[11px] font-bold text-white shadow-xs hover:bg-navy-muted transition-colors"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    Mark Resolved
+                                  </button>
+                                )}
                               </div>
                               <div className="flex items-center gap-1 text-[10px] text-navy-soft">
                                 {selectedResponse && (
@@ -1681,13 +1779,15 @@ export default function EDCommandOrchestrator() {
                                     {selectedResponse} {ackTimestamp ? `• ${formatAckTime(ackTimestamp)}` : ""}
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenAcknowledgeModal(rec)}
-                                  className="text-blue hover:underline font-semibold ml-1"
-                                >
-                                  Edit
-                                </button>
+                                {canAckActions && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenAcknowledgeModal(rec)}
+                                    className="text-blue hover:underline font-semibold ml-1"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
                               </div>
                               {ackRecord?.notes && (
                                 <span className="text-[10px] italic text-navy-muted max-w-[240px] truncate text-right">
@@ -1695,7 +1795,7 @@ export default function EDCommandOrchestrator() {
                                 </span>
                               )}
                             </div>
-                          ) : (
+                          ) : canAckActions ? (
                             <button
                               type="button"
                               onClick={() => handleOpenAcknowledgeModal(rec)}
@@ -1704,6 +1804,8 @@ export default function EDCommandOrchestrator() {
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>Acknowledge</span>
                             </button>
+                          ) : (
+                            <span className="text-[11px] font-medium text-navy-soft">Read-only view</span>
                           )}
                         </div>
                       </div>
@@ -1844,7 +1946,7 @@ export default function EDCommandOrchestrator() {
         >
           <div className="flex flex-col gap-3">
             {/* OPERATIONAL SUMMARY METRICS */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-2.5">
               <div className="rounded-md border border-border bg-bg p-2.5 text-center">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-navy-soft block">Open Actions</span>
                 <span className="font-mono text-xl font-bold text-navy">
@@ -1872,7 +1974,7 @@ export default function EDCommandOrchestrator() {
                   key={tab}
                   type="button"
                   onClick={() => handleFilterChange(tab)}
-                  className={`rounded-md px-2.5 py-1 font-bold transition-all ${
+                  className={`min-h-[36px] sm:min-h-0 rounded-md px-2.5 py-1.5 sm:py-1 font-bold transition-all ${
                     actionFilter === tab
                       ? "bg-navy text-white shadow-soft"
                       : "border border-border bg-bg text-navy-soft hover:bg-surface hover:text-navy"
@@ -1884,17 +1986,33 @@ export default function EDCommandOrchestrator() {
             </div>
 
             {/* ACTION QUEUE LIST */}
-            {actionLoading ? (
-              <div className="flex items-center justify-center py-6 gap-2 text-[12.5px] text-navy-soft">
-                <Loader2 className="h-4 w-4 animate-spin text-blue" />
-                <span>Loading Action Queue items...</span>
-              </div>
+            {actionLoading && !actionQueueData ? (
+              <LoadingState
+                showSkeleton
+                skeletonVariant="list"
+                message="Fetching persisted operational action queue..."
+              />
+            ) : actionError ? (
+              <ErrorState
+                error={actionError}
+                title="Action Queue Service Failed"
+                onRetry={() => {
+                  if (!canTriggerManualRetry({ loading: actionLoading, consecutiveRetries: actionRetries })) {
+                    return;
+                  }
+                  setActionRetries((c) => c + 1);
+                  fetchActionQueue(actionFilter, orchData);
+                }}
+                retryDisabled={!canTriggerManualRetry({ loading: actionLoading, consecutiveRetries: actionRetries })}
+                retryLabel={actionRetries >= 3 ? "Retry Limit Reached" : "Retry Action Queue"}
+              />
             ) : !actionQueueData?.actions || actionQueueData.actions.length === 0 ? (
-              <div className="text-[12.5px] text-navy-muted text-center py-6">
-                No action items match filter <code className="font-mono font-semibold">{actionFilter}</code>.
-              </div>
+              <EmptyState
+                title="No matching action items"
+                description={`No operational action items match filter ${actionFilter}.`}
+              />
             ) : (
-              <div className="flex flex-col gap-3 max-h-[420px] overflow-y-auto pr-1">
+              <div className="flex flex-col gap-3 lg:max-h-[520px] lg:overflow-y-auto lg:pr-1">
                 {actionQueueData.actions.map((item) => {
                   const statusToneMap = {
                     NEW: "blue",
@@ -1937,28 +2055,32 @@ export default function EDCommandOrchestrator() {
                           <span className="font-sans font-medium text-navy-soft">Source: {item.source_prediction}</span>
                         </div>
 
-                        {/* WORKFLOW ACTION BUTTONS */}
+                        {/* WORKFLOW ACTION BUTTONS (backend-enforced permissions) */}
                         <div className="flex items-center gap-1.5">
                           {item.status === "NEW" && (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateActionStatus(item.id, "ACKNOWLEDGED")}
-                                className="rounded border border-amber/40 bg-amber-tint px-2 py-0.5 text-[11px] font-bold text-amber-dark hover:bg-amber/20"
-                              >
-                                [Acknowledge]
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateActionStatus(item.id, "MONITORING")}
-                                className="rounded border border-teal/40 bg-teal-tint px-2 py-0.5 text-[11px] font-bold text-teal-dark hover:bg-teal/20"
-                              >
-                                [Start Monitoring]
-                              </button>
+                              {canAckActions && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateActionStatus(item.id, "ACKNOWLEDGED")}
+                                  className="rounded border border-amber/40 bg-amber-tint px-2 py-0.5 text-[11px] font-bold text-amber-dark hover:bg-amber/20"
+                                >
+                                  [Acknowledge]
+                                </button>
+                              )}
+                              {canManageActions && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateActionStatus(item.id, "MONITORING")}
+                                  className="rounded border border-teal/40 bg-teal-tint px-2 py-0.5 text-[11px] font-bold text-teal-dark hover:bg-teal/20"
+                                >
+                                  [Start Monitoring]
+                                </button>
+                              )}
                             </>
                           )}
 
-                          {item.status === "ACKNOWLEDGED" && (
+                          {item.status === "ACKNOWLEDGED" && canManageActions && (
                             <>
                               <button
                                 type="button"
@@ -1977,7 +2099,7 @@ export default function EDCommandOrchestrator() {
                             </>
                           )}
 
-                          {item.status === "MONITORING" && (
+                          {item.status === "MONITORING" && canManageActions && (
                             <button
                               type="button"
                               onClick={() => handleUpdateActionStatus(item.id, "COMPLETED")}
@@ -1987,7 +2109,7 @@ export default function EDCommandOrchestrator() {
                             </button>
                           )}
 
-                          {item.status === "COMPLETED" && (
+                          {item.status === "COMPLETED" && canManageActions && (
                             <button
                               type="button"
                               onClick={() => handleUpdateActionStatus(item.id, "NEW")}

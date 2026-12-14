@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Activity, Menu, X } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 
 const NAV_LINKS = [
   { label: "Home", href: "#home" },
@@ -29,6 +30,7 @@ function Logo() {
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const { isAuthenticated, registrationEnabled } = useAuth();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -66,12 +68,20 @@ export default function Navbar() {
           ))}
         </ul>
 
-        <div className="hidden lg:flex items-center">
+        <div className="hidden lg:flex items-center gap-3">
+          {!isAuthenticated && (
+            <Link
+              to="/login"
+              className="inline-flex items-center rounded-lg border border-border px-3.5 py-2 text-[14.5px] font-semibold text-navy transition-colors hover:bg-bg"
+            >
+              Sign In
+            </Link>
+          )}
           <Link
-            to="/dashboard"
+            to={isAuthenticated ? "/dashboard" : registrationEnabled ? "/register" : "/login"}
             className="inline-flex items-center rounded-lg bg-blue px-4 py-2.5 text-[15px] font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark"
           >
-            Open Dashboard
+            {isAuthenticated ? "Open Dashboard" : "Access Platform"}
           </Link>
         </div>
 
@@ -100,13 +110,22 @@ export default function Navbar() {
                 </a>
               </li>
             ))}
-            <li className="pt-2">
+            <li className="pt-2 space-y-2">
+              {!isAuthenticated && (
+                <Link
+                  to="/login"
+                  onClick={() => setOpen(false)}
+                  className="block rounded-lg border border-border px-3 py-2.5 text-center text-[15px] font-semibold text-navy hover:bg-bg"
+                >
+                  Sign In
+                </Link>
+              )}
               <Link
-                to="/dashboard"
+                to={isAuthenticated ? "/dashboard" : "/login"}
                 onClick={() => setOpen(false)}
                 className="block rounded-lg bg-blue px-3 py-2.5 text-center text-[15px] font-semibold text-white hover:bg-blue-dark"
               >
-                Open Dashboard
+                {isAuthenticated ? "Open Dashboard" : "Access Platform"}
               </Link>
             </li>
           </ul>

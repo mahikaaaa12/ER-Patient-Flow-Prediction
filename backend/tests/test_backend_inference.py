@@ -6,7 +6,7 @@ Tests:
    - Valid input prediction
    - Individual model routes (/predict/waiting-time, /predict/crowding-risk)
    - Invalid/missing input validation error handling (422)
-3. Unsupervised Models (K-Means, DBSCAN, Scaler, PCA)
+3. Unsupervised & Hybrid Models (K-Means, Hybrid K-Means + Statistical Surge Detector, Scaler, PCA)
    - Valid input prediction (/predict/unsupervised, /patterns/flow, /surge/detect)
    - Clustering, PCA coordinates, surge anomaly output verification
    - Invalid input validation error handling (422)
@@ -29,13 +29,14 @@ if BASE_DIR not in sys.path:
 
 from backend.main import app
 from backend.services.artifact_loader import artifact_loader
+from backend.tests.conftest import attach_test_auth
 
 
 class TestERFlowBackendInference(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client = TestClient(app)
+        cls.client = attach_test_auth(TestClient(app))
         # Ensure all artifacts are loaded
         artifact_loader.load_all()
 
@@ -78,7 +79,7 @@ class TestERFlowBackendInference(unittest.TestCase):
         self.assertTrue(models["unsupervised"]["scaler"])
         self.assertTrue(models["unsupervised"]["pca_projector"])
         self.assertTrue(models["unsupervised"]["cluster_profiles_loaded"])
-        self.assertTrue(models["unsupervised"]["dbscan_params_loaded"])
+        self.assertTrue(models["unsupervised"]["hybrid_surge_detector"])
 
         # Deep Learning check
         self.assertTrue(models["deep_learning"]["lstm_keras_model"])
@@ -161,11 +162,15 @@ class TestERFlowBackendInference(unittest.TestCase):
         self.assertIn("flow_pattern", data)
         self.assertIn("surge_detection", data)
 
-        # Flow pattern output verification
+        # Flow pattern output verification (geometric distance & similarity, non-probabilistic)
         fp = data["flow_pattern"]
         self.assertIn(fp["pattern_name"], ["High Demand", "Medium Demand", "Low Demand", "Standard Demand"])
-        self.assertGreaterEqual(fp["confidence"], 0)
-        self.assertLessEqual(fp["confidence"], 100)
+        self.assertIsNone(fp["confidence"])
+        self.assertFalse(fp["is_calibrated_probability"])
+        self.assertGreaterEqual(fp["centroid_distance"], 0.0)
+        self.assertGreater(fp["similarity_score"], 0.0)
+        self.assertLessEqual(fp["similarity_score"], 1.0)
+        self.assertGreaterEqual(fp["distance_margin"], 0.0)
         self.assertIn("current_point", fp)
         self.assertIn("x", fp["current_point"])
         self.assertIn("y", fp["current_point"])
@@ -176,7 +181,9 @@ class TestERFlowBackendInference(unittest.TestCase):
         self.assertIsInstance(sd["is_surge"], bool)
         self.assertIn("status", sd)
         self.assertIn(sd["severity"], ["Low", "Moderate", "High"])
-        self.assertEqual(sd["model_name"], "Operational Surge Anomaly Detector")
+        self.assertEqual(sd["model_name"], "Hybrid K-Means and Statistical Surge Detector")
+        self.assertIn("triggered_signals", sd)
+        self.assertIn("signals", sd)
 
     def test_08_unsupervised_individual_routes(self):
         # Flow patterns route
@@ -200,15 +207,20 @@ class TestERFlowBackendInference(unittest.TestCase):
     # 4. Deep Learning (LSTM)
     # -------------------------------------------------------------------------
     def test_10_deep_learning_loading_and_artifacts(self):
+        self.assertIsNotNone(artifact_loader.ridge_forecaster)
         self.assertIsNotNone(artifact_loader.lstm_model)
         self.assertIsNotNone(artifact_loader.lstm_feature_scaler)
         self.assertIsNotNone(artifact_loader.lstm_target_scaler)
         self.assertGreater(len(artifact_loader.lstm_config), 0)
 
     def test_11_deep_learning_predict_valid(self):
-        response = self.client.post("/api/predict/deep-learning", json=self.valid_state)
+        state_with_history = self.valid_state.copy()
+        state_with_history["recent_arrival_history"] = [18.0 + (i % 12) for i in range(168)]
+        response = self.client.post("/api/predict/deep-learning", json=state_with_history)
         self.assertEqual(response.status_code, 200)
         data = response.json()
+        self.assertTrue(data["is_available"])
+        self.assertFalse(data["fallback_used"])
 
         self.assertIn("horizons", data)
         horizons = data["horizons"]
@@ -227,7 +239,7 @@ class TestERFlowBackendInference(unittest.TestCase):
 
         # Check timeline series
         self.assertGreater(len(data["series"]), 0)
-        self.assertEqual(data["model_name"], "LSTM Neural Network")
+        self.assertEqual(data["model_name"], "Statistical Direct Ridge Forecaster")
 
     def test_12_deep_learning_custom_history_sequence(self):
         state_with_history = self.valid_state.copy()
@@ -250,16 +262,10 @@ class TestERFlowBackendInference(unittest.TestCase):
     # 5. Aggregated Overview & AI Assistant
     # -------------------------------------------------------------------------
     def test_14_dashboard_overview(self):
-        # GET overview
+        # GET overview cannot infer values from schema defaults
         res_get = self.client.get("/api/dashboard/overview")
-        self.assertEqual(res_get.status_code, 200)
-        data_get = res_get.json()
-        self.assertIn("ai_summary_text", data_get)
-        self.assertIn("forecast", data_get)
-        self.assertIn("waiting_time", data_get)
-        self.assertIn("crowding_risk", data_get)
-        self.assertIn("flow_pattern", data_get)
-        self.assertIn("surge_detection", data_get)
+        self.assertEqual(res_get.status_code, 422)
+        self.assertEqual(res_get.json()["error_code"], "MISSING_OPERATIONAL_INPUTS")
 
         # POST overview with custom state
         res_post = self.client.post("/api/dashboard/overview", json=self.valid_state)

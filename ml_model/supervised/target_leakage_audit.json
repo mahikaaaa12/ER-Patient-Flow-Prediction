@@ -1,0 +1,410 @@
+{
+  "audit_version": "1.0.0",
+  "generated_at_utc": "2026-12-09T05:27:23.672020+00:00",
+  "dataset": {
+    "path": "ml_model/data/ER_dataset.csv",
+    "sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+    "rows": 8760,
+    "columns": 22,
+    "provenance": "UNKNOWN source / Empirically Synthetic (no generator script or external notebooks in repository)"
+  },
+  "deterministic_reconstructions": {
+    "occupancy_formula_match_rate": 1.0,
+    "crowding_level_formula_match_rate": 1.0,
+    "flow_pattern_type_formula_match_rate": 1.0,
+    "non_surge_arrival_equals_base_rate": 1.0
+  },
+  "training_inference_parity": {
+    "supervised_schema_parity": true,
+    "unsupervised_schema_parity": true,
+    "ridge_forecast_schema_parity": true,
+    "supervised_missing_at_inference": [],
+    "unsupervised_missing_at_inference": [],
+    "all_supervised_features_derivable_from_hospital_state": true,
+    "all_unsupervised_features_derivable_from_hospital_state": true,
+    "unsupervised_cascaded_dependency_note": "When HospitalState.waiting_time_minutes is None, unsupervised_service cascades waiting_time_model prediction into K-Means and surge centroid distance."
+  },
+  "feature_provenance_matrix": [
+    {
+      "column": "timestamp",
+      "category": "A_LEGITIMATE_TIME_INDEX",
+      "origin": "Hourly synthetic grid index",
+      "inference_available": "Yes (request timestamp)",
+      "leakage_risk": "Excluded from models; defines chronological order"
+    },
+    {
+      "column": "hour_of_day",
+      "category": "A_LEGITIMATE_CALENDAR",
+      "origin": "Exact timestamp.hour",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "None"
+    },
+    {
+      "column": "day_of_week",
+      "category": "A_LEGITIMATE_CALENDAR",
+      "origin": "Exact timestamp.dayofweek",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "None"
+    },
+    {
+      "column": "is_weekend",
+      "category": "A_LEGITIMATE_CALENDAR",
+      "origin": "Exact day_of_week >= 5",
+      "inference_available": "Yes (derived)",
+      "leakage_risk": "None"
+    },
+    {
+      "column": "month",
+      "category": "A_LEGITIMATE_CALENDAR",
+      "origin": "Exact timestamp.month",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "None"
+    },
+    {
+      "column": "season",
+      "category": "A_LEGITIMATE_CALENDAR",
+      "origin": "Exact map(month)",
+      "inference_available": "Yes (derived)",
+      "leakage_risk": "None"
+    },
+    {
+      "column": "time_period",
+      "category": "A_LEGITIMATE_CALENDAR",
+      "origin": "Exact map(hour_of_day)",
+      "inference_available": "Yes (derived)",
+      "leakage_risk": "None"
+    },
+    {
+      "column": "available_doctors",
+      "category": "A_LEGITIMATE_ROSTER",
+      "origin": "UNKNOWN (synthetic uniform/shift)",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "None (shift supply input)"
+    },
+    {
+      "column": "available_nurses",
+      "category": "A_LEGITIMATE_ROSTER",
+      "origin": "UNKNOWN (synthetic uniform/shift)",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "None (shift supply input)"
+    },
+    {
+      "column": "available_beds",
+      "category": "A_LEGITIMATE_ROSTER",
+      "origin": "UNKNOWN (synthetic uniform/shift)",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "None (shift supply input)"
+    },
+    {
+      "column": "staff_total",
+      "category": "A_LEGITIMATE_ROSTER",
+      "origin": "Exact available_doctors + available_nurses",
+      "inference_available": "Yes (derived)",
+      "leakage_risk": "Collinear sum of staffing counts"
+    },
+    {
+      "column": "severity_level",
+      "category": "A_LEGITIMATE_TRIAGE",
+      "origin": "UNKNOWN (uniform {1..5})",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "Moderate linear term (+4.0x) in synthetic wait time"
+    },
+    {
+      "column": "arrival_rate",
+      "category": "A_LEGITIMATE_TELEMETRY",
+      "origin": "arrival_rate_base * shock (if surge)",
+      "inference_available": "Yes (HospitalState & history <= t)",
+      "leakage_risk": "Primary target for forecaster (lagged <= t) & statistical surge input"
+    },
+    {
+      "column": "patients_waiting",
+      "category": "B_TARGET_PROXY_CONCURRENT",
+      "origin": "UNKNOWN (synthetic queue state)",
+      "inference_available": "Yes (HospitalState snapshot)",
+      "leakage_risk": "HIGH PROXY: r=0.9554 with waiting_time_minutes; drives 100% of synthetic occupancy_percent"
+    },
+    {
+      "column": "occupancy_percent",
+      "category": "B_TARGET_PROXY_FORMULA_COMPONENT",
+      "origin": "100% int(min(100, floor(pw/(beds+10)*100)))",
+      "inference_available": "Yes (HospitalState)",
+      "leakage_risk": "CONFIRMED COMPONENT LEAK: 60% of deterministic crowding_level rule (0.6*occ + 0.4*wait)"
+    },
+    {
+      "column": "patients_per_bed",
+      "category": "B_TARGET_PROXY_DERIVED",
+      "origin": "Exact pw / (available_beds + 1)",
+      "inference_available": "Yes (derived)",
+      "leakage_risk": "Deterministic collinear ratio duplicating patients_waiting/occupancy"
+    },
+    {
+      "column": "patients_per_staff",
+      "category": "B_TARGET_PROXY_DERIVED",
+      "origin": "Exact pw / (staff_total + 1)",
+      "inference_available": "Yes (derived)",
+      "leakage_risk": "Deterministic collinear ratio (r=0.8679 with waiting_time_minutes)"
+    },
+    {
+      "column": "waiting_time_minutes",
+      "category": "C_TARGET_AND_D_CASCADED_POST_OUTCOME",
+      "origin": "Linear 5-var eq + N(0,5) clipped [5,240]",
+      "inference_available": "Optional (if omitted, predicted by XGB)",
+      "leakage_risk": "Target for waiting_time_model; excluded from supervised inputs; 40% of crowding rule; predicted output cascaded into K-Means/Surge"
+    },
+    {
+      "column": "crowding_level",
+      "category": "C_DIRECT_TARGET",
+      "origin": "100% rule(0.6*occ + 0.4*wait)",
+      "inference_available": "No (predicted target)",
+      "leakage_risk": "Target for crowding_model; strictly excluded from all inputs"
+    },
+    {
+      "column": "is_surge",
+      "category": "C_DIRECT_TARGET",
+      "origin": "15 contiguous 3-6h shock blocks (1.67x-2.60x)",
+      "inference_available": "No (predicted target)",
+      "leakage_risk": "Target/ground truth for surge detection; strictly excluded from inputs"
+    },
+    {
+      "column": "arrival_rate_base",
+      "category": "C_DIRECT_ORACLE_LEAKAGE",
+      "origin": "Base pre-shock Poisson demand",
+      "inference_available": "NO (UNOBSERVABLE IN REAL ER)",
+      "leakage_risk": "CONFIRMED ORACLE LEAK for is_surge if ever included (100% arrival_rate==base iff non-surge); strictly excluded"
+    },
+    {
+      "column": "flow_pattern_type",
+      "category": "C_DETERMINISTIC_SYNTHETIC_LABEL",
+      "origin": "100% rule(occ, waiting_time_minutes)",
+      "inference_available": "No",
+      "leakage_risk": "Excluded from K-Means (kmeans clusters without labels)"
+    }
+  ],
+  "ablation_experiments": {
+    "crowding_classifier": {
+      "all_16_current_features": {
+        "feature_count": 16,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "arrival_rate",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "patients_waiting",
+          "severity_level",
+          "occupancy_percent",
+          "patients_per_bed",
+          "staff_total",
+          "patients_per_staff",
+          "season",
+          "time_period"
+        ],
+        "logistic_accuracy": 0.9509,
+        "logistic_macro_f1": 0.9451,
+        "xgb_accuracy": 0.9463,
+        "xgb_macro_f1": 0.9405
+      },
+      "no_occupancy_15_features": {
+        "feature_count": 15,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "arrival_rate",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "patients_waiting",
+          "severity_level",
+          "patients_per_bed",
+          "staff_total",
+          "patients_per_staff",
+          "season",
+          "time_period"
+        ],
+        "logistic_accuracy": 0.9509,
+        "logistic_macro_f1": 0.9439,
+        "xgb_accuracy": 0.9486,
+        "xgb_macro_f1": 0.9424
+      },
+      "no_queue_or_occupancy_proxies_12": {
+        "feature_count": 12,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "arrival_rate",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "severity_level",
+          "staff_total",
+          "season",
+          "time_period"
+        ],
+        "logistic_accuracy": 0.8687,
+        "logistic_macro_f1": 0.8543,
+        "xgb_accuracy": 0.8516,
+        "xgb_macro_f1": 0.8393
+      },
+      "roster_acuity_calendar_11": {
+        "feature_count": 11,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "severity_level",
+          "staff_total",
+          "season",
+          "time_period"
+        ],
+        "logistic_accuracy": 0.6267,
+        "logistic_macro_f1": 0.5934,
+        "xgb_accuracy": 0.6301,
+        "xgb_macro_f1": 0.6102
+      },
+      "calendar_only_6": {
+        "feature_count": 6,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "season",
+          "time_period"
+        ],
+        "logistic_accuracy": 0.5771,
+        "logistic_macro_f1": 0.554,
+        "xgb_accuracy": 0.5519,
+        "xgb_macro_f1": 0.5402
+      }
+    },
+    "waiting_time_regressor": {
+      "all_16_current_features": {
+        "feature_count": 16,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "arrival_rate",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "patients_waiting",
+          "severity_level",
+          "occupancy_percent",
+          "patients_per_bed",
+          "staff_total",
+          "patients_per_staff",
+          "season",
+          "time_period"
+        ],
+        "linear_clipped_mae": 4.006,
+        "linear_clipped_rmse": 5.144,
+        "linear_clipped_r2": 0.976,
+        "xgb_clipped_mae": 4.161,
+        "xgb_clipped_rmse": 5.338,
+        "xgb_clipped_r2": 0.9741
+      },
+      "no_occupancy_15_features": {
+        "feature_count": 15,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "arrival_rate",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "patients_waiting",
+          "severity_level",
+          "patients_per_bed",
+          "staff_total",
+          "patients_per_staff",
+          "season",
+          "time_period"
+        ],
+        "linear_clipped_mae": 4.019,
+        "linear_clipped_rmse": 5.172,
+        "linear_clipped_r2": 0.9757,
+        "xgb_clipped_mae": 4.122,
+        "xgb_clipped_rmse": 5.288,
+        "xgb_clipped_r2": 0.9746
+      },
+      "no_queue_or_occupancy_proxies_12": {
+        "feature_count": 12,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "arrival_rate",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "severity_level",
+          "staff_total",
+          "season",
+          "time_period"
+        ],
+        "linear_clipped_mae": 5.05,
+        "linear_clipped_rmse": 7.147,
+        "linear_clipped_r2": 0.9536,
+        "xgb_clipped_mae": 5.217,
+        "xgb_clipped_rmse": 7.125,
+        "xgb_clipped_r2": 0.9538
+      },
+      "roster_acuity_calendar_11": {
+        "feature_count": 11,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "available_beds",
+          "available_doctors",
+          "available_nurses",
+          "severity_level",
+          "staff_total",
+          "season",
+          "time_period"
+        ],
+        "linear_clipped_mae": 13.444,
+        "linear_clipped_rmse": 20.669,
+        "linear_clipped_r2": 0.6117,
+        "xgb_clipped_mae": 12.227,
+        "xgb_clipped_rmse": 19.345,
+        "xgb_clipped_r2": 0.6598
+      },
+      "calendar_only_6": {
+        "feature_count": 6,
+        "features": [
+          "hour_of_day",
+          "day_of_week",
+          "is_weekend",
+          "month",
+          "season",
+          "time_period"
+        ],
+        "linear_clipped_mae": 15.835,
+        "linear_clipped_rmse": 22.772,
+        "linear_clipped_r2": 0.5286,
+        "xgb_clipped_mae": 14.465,
+        "xgb_clipped_rmse": 21.555,
+        "xgb_clipped_r2": 0.5777
+      }
+    }
+  },
+  "chart_generated": "ml_model/charts/leakage_ablation_comparison.png"
+}

@@ -1,10 +1,16 @@
 import pytest
 from fastapi.testclient import TestClient
 from backend.main import app
+from backend.tests.conftest import attach_test_auth
 from backend.schemas.hospital_state import HospitalState
 from backend.services.orchestrator_service import orchestrator_service
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_test_auth(client)
 
 
 def test_orchestrator_service_normal_state():

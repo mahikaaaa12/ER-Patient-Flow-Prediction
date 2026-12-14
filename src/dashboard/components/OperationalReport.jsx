@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import MarkdownRenderer from "./MarkdownRenderer";
 import { parseOperationalReport } from "../utils/reportParser";
+import { OperatingModePill } from "./OperatingModeIndicator";
 
 const ICON_MAP = {
   Activity,
@@ -133,6 +134,13 @@ export default function OperationalReport({ message, operationalContext }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {message.mode && (
+              <OperatingModePill
+                mode={message.mode}
+                responseMode={message.data?.operating_mode || message.mode}
+                showPathway={false}
+              />
+            )}
             {statusBadge && (
               <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] ${TONE_BADGE[statusBadge.tone || tone]}`}>
                 {statusBadge.label}
@@ -150,6 +158,11 @@ export default function OperationalReport({ message, operationalContext }) {
       </header>
 
       <div className="p-4 sm:p-5 flex flex-col gap-4">
+        {message.mode === "DEMO" && (
+          <div className="rounded-md border border-amber/50 bg-amber-tint px-3 py-2 text-[12px] font-semibold text-amber-dark">
+            DEMO MODE RESPONSE — Generated using simulated demonstration parameters rather than live hospital telemetry.
+          </div>
+        )}
         {/* CRITICAL ESCALATION BANNER (e.g. ESI 1) */}
         {alertBanner && (
           <div className={`rounded-lg border px-3.5 py-3 ${TONE_BORDER[alertBanner.tone || "red"]} ${TONE_BG[alertBanner.tone || "red"]}`}>

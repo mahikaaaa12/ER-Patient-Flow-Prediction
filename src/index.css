@@ -2,13 +2,13 @@
 
 @theme {
   /* Neutrals - High contrast clinical operations palette */
-  --color-bg: #F8FAFC;
+  --color-bg: #F6F8FB;
   --color-surface: #FFFFFF;
-  --color-navy: #0F172A;
-  --color-navy-muted: #334155;
+  --color-navy: #14243A;
+  --color-navy-muted: #3D5067;
   --color-navy-soft: #64748B;
-  --color-border: #E2E8F0;
-  --color-border-strong: #CBD5E1;
+  --color-border: #E3E8EF;
+  --color-border-strong: #CBD4E0;
 
   /* Accents - Restrained clinical blue */
   --color-blue: #1D4ED8;
@@ -32,8 +32,8 @@
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
-  --shadow-soft: 0 1px 2px 0 rgba(15, 23, 42, 0.05), 0 1px 3px 0 rgba(15, 23, 42, 0.03);
-  --shadow-lift: 0 4px 6px -1px rgba(15, 23, 42, 0.06), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-soft: 0 1px 2px 0 rgba(15, 23, 42, 0.035);
+  --shadow-lift: 0 8px 20px -10px rgba(15, 23, 42, 0.14);
 }
 
 * {
@@ -49,9 +49,35 @@ body {
   background: var(--color-bg);
   color: var(--color-navy);
   font-family: var(--font-sans);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+}
+
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.dashboard-page > .flex.flex-col.gap-6 {
+  gap: 1.25rem;
+}
+
+.dashboard-surface {
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.dashboard-section-title {
+  color: var(--color-navy);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 #root {

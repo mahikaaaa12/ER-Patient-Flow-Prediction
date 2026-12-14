@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -23,8 +23,16 @@ import ModelBadge from "../components/ModelBadge";
 import StepperControl from "../components/StepperControl";
 import CentralContextBanner from "../components/CentralContextBanner";
 import OperationalStatusBanner from "../components/OperationalStatusBanner";
+import { LoadingState, ErrorState, DegradedState, EmptyState } from "../components/OperationalStates";
+import { canTriggerManualRetry, hasFiniteNumber, isEngineFallbackOrFailed } from "../utils/uiStates";
+import PredictionMetadata from "../components/PredictionMetadata";
+import DataQualityWarning from "../components/DataQualityWarning";
+import PredictionExplanation from "../components/PredictionExplanation";
+import { assessModuleDataQuality } from "../utils/dataQuality";
+import { validateHospitalOperationalInput } from "../../services/apiError";
 import { erflowApi } from "../../services/api";
 import { useMode } from "../../context/ModeContext";
+import { OperatingModePill } from "../components/OperatingModeIndicator";
 import { useERContext } from "../../context/ERContext";
 
 // ─── Preset Scenario Definitions ──────────────────────────────────────────────
@@ -119,14 +127,18 @@ function computeDemoPredictions(controls) {
     { feature: "Arrival Velocity", direction: arr > 30 ? "increases" : "decreases", importance: 0.12 },
   ];
 
+  const demoIso = new Date().toISOString();
   return {
     overall_pressure_score: score,
     pressure_level: level,
-    waiting_time:    { waiting_time_minutes: waitTime, trend: arr > 30 || wait > 25 ? "Increasing" : "Stable", explanation: { top_factors } },
-    crowding_risk:   { crowding_level: level, crowding_score: score, explanation: { top_factors } },
-    flow_pattern:    { pattern_name, cluster_id },
-    surge_detection: { status: isSurge ? "ANOMALOUS SURGE DETECTED" : "NORMAL OPERATIONAL LOAD", is_surge: isSurge, severity: isSurge ? (arr > 50 || occ > 90 ? "High" : "Moderate") : "Low" },
-    patient_forecast: { horizons: { "3h": Math.round(arr * 2.2) } },
+    mode: "DEMO",
+    generated_at: demoIso,
+    observation_timestamp: controls?.observation_timestamp || null,
+    waiting_time:    { waiting_time_minutes: waitTime, trend: arr > 30 || wait > 25 ? "Increasing" : "Stable", model_name: "Scenario Simulator (Demo Formula)", model_version: "demo-1.0.0", mode: "DEMO", generated_at: demoIso, explanation: { top_factors } },
+    crowding_risk:   { crowding_level: level, crowding_score: score, model_name: "Scenario Simulator (Demo Formula)", model_version: "demo-1.0.0", mode: "DEMO", generated_at: demoIso, explanation: { top_factors } },
+    flow_pattern:    { pattern_name, cluster_id, model_name: "Scenario Simulator (Demo Formula)", model_version: "demo-1.0.0", mode: "DEMO", generated_at: demoIso },
+    surge_detection: { status: isSurge ? "ANOMALOUS SURGE DETECTED" : "NORMAL OPERATIONAL LOAD", is_surge: isSurge, severity: isSurge ? (arr > 50 || occ > 90 ? "High" : "Moderate") : "Low", model_name: "Scenario Simulator (Demo Formula)", model_version: "demo-1.0.0", mode: "DEMO", generated_at: demoIso },
+    patient_forecast: { horizons: { "3h": Math.round(arr * 2.2) }, model_name: "Scenario Simulator (Demo Formula)", model_version: "demo-1.0.0", mode: "DEMO", generated_at: demoIso },
   };
 }
 
@@ -170,12 +182,20 @@ function BaselineRow({ label, value }) {
 
 function CompareRow({ label, baseline, scenario, diff, unit = "", diffUnit = "", isReverseGood = false, isLast = false }) {
   return (
-    <div className={`grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 py-2.5 ${isLast ? "" : "border-b border-border"}`}>
-      <span className="text-[12.5px] font-medium text-navy-soft">{label}</span>
-      <span className="font-mono text-[12.5px] text-navy-muted text-right">{baseline}{unit}</span>
-      <span className="font-mono text-[13px] font-bold text-navy text-right">{scenario}{unit}</span>
-      <div className="text-right">
-        <DeltaTag diff={diff} unit={diffUnit} isReverseGood={isReverseGood} />
+    <div className={`flex flex-col gap-1.5 py-3 sm:grid sm:grid-cols-[1fr_auto_auto_auto] sm:items-center sm:gap-4 sm:py-2.5 ${isLast ? "" : "border-b border-border"}`}>
+      <span className="text-[12.5px] font-semibold sm:font-medium text-navy sm:text-navy-soft">{label}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:contents">
+        <span className="font-mono text-[12px] text-navy-muted sm:text-right">
+          <span className="mr-1 text-[10.5px] font-sans text-navy-soft sm:hidden">Base:</span>
+          {baseline}{unit}
+        </span>
+        <span className="font-mono text-[13px] font-bold text-navy sm:text-right">
+          <span className="mr-1 text-[10.5px] font-sans font-normal text-navy-soft sm:hidden">Scenario:</span>
+          {scenario}{unit}
+        </span>
+        <div className="sm:text-right">
+          <DeltaTag diff={diff} unit={diffUnit} isReverseGood={isReverseGood} />
+        </div>
       </div>
     </div>
   );
@@ -185,8 +205,9 @@ function CompareRow({ label, baseline, scenario, diff, unit = "", diffUnit = "",
 export default function ScenarioSimulator() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isRealMode, isDemoMode } = useMode();
-  const { predictions, operationalState } = useERContext();
+  const { mode, isRealMode, isDemoMode } = useMode();
+  const activeMode = isRealMode ? "REAL" : "DEMO";
+  const { predictions, predictionMeta, operationalState } = useERContext();
 
   const BASELINE_STATE = operationalState;
 
@@ -194,69 +215,145 @@ export default function ScenarioSimulator() {
   const passedIntervention = location.state?.intervention || null;
   const passedSuggestedState = location.state?.suggestedState || null;
 
-  const [baselineData, setBaselineData] = useState(predictions);
+  const [baselineData, setBaselineData] = useState(
+    predictions && predictionMeta?.mode === activeMode ? predictions : null
+  );
   const [baselineOrch, setBaselineOrch] = useState(null);
   const [scenarioData, setScenarioData] = useState(null);
   const [scenarioOrch, setScenarioOrch] = useState(null);
+  const [scenarioRefreshedAt, setScenarioRefreshedAt] = useState(null);
   const [loadingScenario, setLoadingScenario] = useState(false);
   const [apiError, setApiError] = useState(null);
+  const [consecutiveRetries, setConsecutiveRetries] = useState(0);
   const [activePreset, setActivePreset] = useState(passedIntervention ? "intervention" : "custom");
   const [scenarioControls, setScenarioControls] = useState(passedSuggestedState || BASELINE_STATE);
+  const scenarioAbortRef = useRef(null);
+  const scenarioReqIdRef = useRef(0);
+  const activeModeRef = useRef(activeMode);
+  activeModeRef.current = activeMode;
+
+  // Clear previous-mode baseline/scenario results immediately when mode flips
+  useEffect(() => {
+    if (scenarioAbortRef.current) {
+      scenarioAbortRef.current.abort();
+      scenarioAbortRef.current = null;
+    }
+    setBaselineData(predictions && predictionMeta?.mode === activeMode ? predictions : null);
+    setBaselineOrch(null);
+    setScenarioData(null);
+    setScenarioOrch(null);
+    setApiError(null);
+  }, [activeMode]);
 
   // Initialise baseline predictions & orchestrator pressure score
   useEffect(() => {
+    const controller = new AbortController();
     let alive = true;
+    const targetMode = activeMode;
     async function init() {
-      if (predictions) { setBaselineData(predictions); }
+      if (predictions && predictionMeta?.mode === targetMode) {
+        setBaselineData(predictions);
+      } else {
+        setBaselineData(null);
+      }
       try {
-        if (isRealMode) {
+        if (targetMode === "REAL") {
           const [overviewRes, orchRes] = await Promise.all([
-            erflowApi.getDashboardOverview(BASELINE_STATE),
-            erflowApi.getOrchestratorAnalysis(BASELINE_STATE).catch(() => null),
+            erflowApi.getDashboardOverview(BASELINE_STATE, { signal: controller.signal }),
+            erflowApi.getOrchestratorAnalysis(BASELINE_STATE, { signal: controller.signal }).catch(() => null),
           ]);
-          if (alive) {
+          if (alive && !controller.signal.aborted && activeModeRef.current === targetMode) {
             setBaselineData(overviewRes);
             if (orchRes) setBaselineOrch(orchRes);
           }
         } else {
           const demoRes = computeDemoPredictions(BASELINE_STATE);
-          if (alive) {
+          if (alive && !controller.signal.aborted && activeModeRef.current === targetMode) {
             setBaselineData(demoRes);
             setBaselineOrch(demoRes);
           }
         }
-      } catch { /* keep null */ }
+      } catch {
+        /* keep null if aborted or unreachable */
+      }
     }
     init();
-    return () => { alive = false; };
-  }, [isRealMode, predictions, operationalState]);
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [activeMode, predictions, predictionMeta?.mode, operationalState]);
 
   // Run initial simulation on mount or mode change
   useEffect(() => {
     runSimulation(scenarioControls);
-  }, [isRealMode]);
+  }, [activeMode]);
 
-  async function runSimulation(controls = scenarioControls) {
+  async function runSimulation(controls = scenarioControls, options = {}) {
+    if (scenarioAbortRef.current) {
+      scenarioAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    scenarioAbortRef.current = controller;
+    const reqId = ++scenarioReqIdRef.current;
+    const targetMode = activeModeRef.current;
+
+    if (!options.isRetry) {
+      setConsecutiveRetries(0);
+    }
     setLoadingScenario(true);
     setApiError(null);
     try {
-      if (isRealMode) {
+      if (targetMode === "REAL") {
         const [overviewRes, orchRes] = await Promise.all([
-          erflowApi.getDashboardOverview(controls),
-          erflowApi.getOrchestratorAnalysis(controls).catch(() => null),
+          erflowApi.getDashboardOverview(controls, { signal: controller.signal }),
+          erflowApi.getOrchestratorAnalysis(controls, { signal: controller.signal }).catch(() => null),
         ]);
+        if (
+          controller.signal.aborted ||
+          reqId !== scenarioReqIdRef.current ||
+          activeModeRef.current !== targetMode
+        ) {
+          return;
+        }
         setScenarioData(overviewRes);
+        setScenarioRefreshedAt(new Date().toISOString());
+        setConsecutiveRetries(0);
         if (orchRes) setScenarioOrch(orchRes);
       } else {
         const demoRes = computeDemoPredictions(controls);
-        setScenarioData(demoRes);
-        setScenarioOrch(demoRes);
+        if (reqId === scenarioReqIdRef.current && activeModeRef.current === targetMode) {
+          setScenarioData(demoRes);
+          setScenarioRefreshedAt(new Date().toISOString());
+          setConsecutiveRetries(0);
+          setScenarioOrch(demoRes);
+        }
       }
     } catch (err) {
-      setApiError("Simulation service temporarily unavailable.");
+      if (err?.isAborted || err?.name === "AbortError" || controller.signal.aborted) {
+        return;
+      }
+      if (reqId === scenarioReqIdRef.current && activeModeRef.current === targetMode) {
+        setApiError(err);
+        setScenarioData(null);
+        setScenarioOrch(null);
+      }
     } finally {
-      setLoadingScenario(false);
+      if (reqId === scenarioReqIdRef.current && activeModeRef.current === targetMode) {
+        setLoadingScenario(false);
+        if (scenarioAbortRef.current === controller) {
+          scenarioAbortRef.current = null;
+        }
+      }
     }
+  }
+
+  function handleRetrySimulation() {
+    if (!canTriggerManualRetry({ loading: loadingScenario, consecutiveRetries })) {
+      return;
+    }
+    setConsecutiveRetries((c) => c + 1);
+    runSimulation(scenarioControls, { isRetry: true });
   }
 
   const resetToBaseline = () => {
@@ -275,10 +372,17 @@ export default function ScenarioSimulator() {
     setScenarioControls((prev) => ({ ...prev, [field]: val }));
 
   // ── Derived comparison values ──
-  const curWait = baselineData?.waiting_time?.waiting_time_minutes != null ? Math.round(baselineData.waiting_time.waiting_time_minutes) : null;
-  const scnWait = scenarioData?.waiting_time?.waiting_time_minutes != null ? Math.round(scenarioData.waiting_time.waiting_time_minutes) : null;
+  const curWait = hasFiniteNumber(baselineData?.waiting_time?.waiting_time_minutes)
+    ? Math.round(baselineData.waiting_time.waiting_time_minutes)
+    : null;
+  const scnWait = hasFiniteNumber(scenarioData?.waiting_time?.waiting_time_minutes)
+    ? Math.round(scenarioData.waiting_time.waiting_time_minutes)
+    : null;
   const diffWait = curWait != null && scnWait != null ? scnWait - curWait : null;
-  const waitImprovePct = curWait && scnWait ? Math.round(((curWait - scnWait) / curWait) * 100) : null;
+  const waitImprovePct =
+    curWait != null && curWait > 0 && scnWait != null
+      ? Math.round(((curWait - scnWait) / curWait) * 100)
+      : null;
 
   const curCrowd = baselineData?.crowding_risk?.crowding_level ?? "--";
   const scnCrowd = scenarioData?.crowding_risk?.crowding_level ?? "--";
@@ -286,10 +390,17 @@ export default function ScenarioSimulator() {
   const scnScore = scenarioData?.crowding_risk?.crowding_score ?? null;
   const diffScore = curScore != null && scnScore != null ? scnScore - curScore : null;
 
-  // Pressure score comparison
-  const curPressure = baselineOrch?.overall_pressure_score ?? baselineData?.crowding_risk?.crowding_score ?? 68.5;
-  const scnPressure = scenarioOrch?.overall_pressure_score ?? scenarioData?.crowding_risk?.crowding_score ?? 54.0;
-  const diffPressure = scnPressure != null && curPressure != null ? Number((scnPressure - curPressure).toFixed(1)) : null;
+  // Pressure score comparison (never substitute hardcoded scores if engines failed)
+  const curPressure = baselineOrch?.overall_pressure_score ?? baselineData?.crowding_risk?.crowding_score ?? null;
+  const scnPressure = scenarioOrch?.overall_pressure_score ?? scenarioData?.crowding_risk?.crowding_score ?? null;
+  const diffPressure =
+    scnPressure != null && curPressure != null ? Number((scnPressure - curPressure).toFixed(1)) : null;
+
+  const partialSimulationEngines = scenarioData?.engine_status
+    ? Object.entries(scenarioData.engine_status)
+        .filter(([, s]) => isEngineFallbackOrFailed(s))
+        .map(([k]) => k)
+    : [];
 
   // Staff Ratios
   const curDocRatio = Number((BASELINE_STATE.patients_waiting / Math.max(1, BASELINE_STATE.available_doctors)).toFixed(1));
@@ -310,10 +421,16 @@ export default function ScenarioSimulator() {
   const curSurge = baselineData?.surge_detection?.is_surge ? "Surge" : "Normal";
   const scnSurge = scenarioData?.surge_detection?.is_surge ? "Surge" : "Normal";
 
-  const topFactors =
-    scenarioData?.waiting_time?.explanation?.top_factors ||
-    scenarioData?.crowding_risk?.explanation?.top_factors ||
-    [];
+  const scenarioValidationCheck = validateHospitalOperationalInput(scenarioControls);
+  const scenarioDataQuality = assessModuleDataQuality({
+    moduleKey: "scenario_simulator",
+    operationalState: scenarioControls,
+    predictionPayload: scenarioData?.data_quality ? scenarioData : scenarioData?.waiting_time || scenarioData,
+    overviewPayload: scenarioData,
+    validationErrors: scenarioValidationCheck.valid ? null : scenarioValidationCheck.errors,
+    error: apiError,
+    isDemoMode,
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -325,6 +442,7 @@ export default function ScenarioSimulator() {
         action={<ModelBadge model="Multi-Model Scenario Engine" />}
       />
 
+      <div className="-mt-3 flex justify-end"><OperatingModePill mode={mode} responseMode={predictionMeta?.mode || null} showPathway={false} /></div>
       <CentralContextBanner moduleName="ER Scenario Simulator" />
 
       {/* Simulation Safety & Operational Isolation Banner */}
@@ -336,20 +454,46 @@ export default function ScenarioSimulator() {
       </div>
 
       {/* Mode / error banners */}
-      {isDemoMode && (
-        <div className="flex items-center gap-2 rounded-md border border-amber/40 bg-amber-tint px-4 py-2.5 text-[12.5px] text-amber-dark">
-          <span className="rounded bg-amber px-2 py-0.5 text-[10.5px] font-bold text-white uppercase shrink-0">DEMO MODE</span>
-          <span className="font-medium">Simulation uses the deterministic demo engine. Switch to REAL ML MODE for live FastAPI backend evaluation.</span>
-        </div>
-      )}
-
       {isRealMode && apiError && (
-        <OperationalStatusBanner
+        <ErrorState
           error={apiError}
-          moduleName="Scenario Simulation"
-          onRetry={() => runSimulation()}
+          title="Scenario Simulation Service Failed"
+          onRetry={handleRetrySimulation}
+          retryDisabled={!canTriggerManualRetry({ loading: loadingScenario, consecutiveRetries })}
+          retryLabel={consecutiveRetries >= 3 ? "Retry Limit Reached" : "Retry Simulation"}
         />
       )}
+
+      {isRealMode && !apiError && (partialSimulationEngines.length > 0 || scenarioData?.degraded_mode) && (
+        <DegradedState
+          variant="partial"
+          affectedSignals={partialSimulationEngines}
+          message="Some simulation prediction engines returned degraded or fallback results. Impact comparison may be incomplete."
+        />
+      )}
+
+      <PredictionMetadata
+        source={
+          scenarioData
+            ? scenarioData.waiting_time?.model_name
+              ? `Scenario Simulator (${scenarioData.waiting_time.model_name})`
+              : isDemoMode
+                ? "Scenario Simulator (Demo Formula)"
+                : null
+            : null
+        }
+        version={scenarioData?.model_versions?.waiting_time || scenarioData?.waiting_time?.model_version || (isDemoMode ? "demo-1.0.0" : null)}
+        validationStatus={isRealMode ? scenarioData?.validation_statuses?.waiting_time || scenarioData?.waiting_time?.validation_status : null}
+        mode={activeMode}
+        responseMode={scenarioData?.mode || (scenarioData && isDemoMode ? "DEMO" : null)}
+        generatedAt={scenarioData?.generated_at ?? null}
+        observationTimestamp={scenarioData?.observation_timestamp || scenarioData?.forecast?.observation_timestamp || null}
+        forecastTargetTimestamp={scenarioData?.forecast_target_timestamp || scenarioData?.forecast?.forecast_target_timestamp || null}
+        lastRefreshedAt={scenarioRefreshedAt}
+        freshnessThresholds={scenarioData?.freshness_thresholds}
+      />
+
+      <DataQualityWarning assessment={scenarioDataQuality} />
 
       {/* SPECIAL INTERVENTION BANNER (When launched from Orchestrator Recommendation) */}
       {passedIntervention && (
@@ -455,7 +599,7 @@ export default function ScenarioSimulator() {
                 <button
                   type="button"
                   onClick={resetToBaseline}
-                  className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2.5 py-1.5 text-[11.5px] font-semibold text-navy-soft hover:bg-surface hover:text-navy transition-colors"
+                  className="inline-flex min-h-9 sm:min-h-0 items-center gap-1 rounded border border-border bg-bg px-2.5 py-1.5 text-[11.5px] font-semibold text-navy-soft hover:bg-surface hover:text-navy transition-colors"
                 >
                   <RotateCcw className="h-3 w-3" /> Reset
                 </button>
@@ -464,7 +608,7 @@ export default function ScenarioSimulator() {
                     key={key}
                     type="button"
                     onClick={() => applyPreset(key)}
-                    className={`rounded border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                    className={`min-h-9 sm:min-h-0 rounded border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
                       activePreset === key
                         ? "border-blue bg-blue-tint text-blue"
                         : "border-border bg-bg text-navy-soft hover:bg-surface hover:text-navy"
@@ -477,7 +621,7 @@ export default function ScenarioSimulator() {
             </div>
 
             {/* Input grid */}
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 flex-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4 flex-1">
               <StepperControl
                 label="Available Physicians"
                 unit="MD"
@@ -570,7 +714,18 @@ export default function ScenarioSimulator() {
       </div>
 
       {/* STEP 4: PROJECTED IMPACT & BASELINE VS SIMULATION COMPARISON */}
-      {scenarioData && (
+      {loadingScenario && !scenarioData ? (
+        <LoadingState
+          showSkeleton
+          skeletonVariant="cards"
+          message="Running isolated what-if scenario simulation against prediction engines..."
+        />
+      ) : !scenarioData && !apiError ? (
+        <EmptyState
+          title="No scenario simulation generated yet"
+          description="Adjust capacity or arrival parameters above and click Run Scenario to compute projected impact."
+        />
+      ) : scenarioData && (
         <div className="flex flex-col gap-5">
           {/* POTENTIAL IMPROVEMENT SUMMARY BANNER */}
           <div className="rounded-lg border border-teal/40 bg-teal-tint/50 p-4 shadow-soft">
@@ -605,13 +760,15 @@ export default function ScenarioSimulator() {
                       )}
                     </span>
                   </div>
-                  <div className="text-right border-l border-teal/20 pl-4">
-                    <span className="text-[11px] font-semibold text-navy-soft block">Pressure Index</span>
-                    <span className="font-mono text-lg font-bold text-navy">
-                      {curPressure} → {scnPressure}
-                      <span className="text-xs font-semibold text-teal-dark ml-1">({diffPressure} pts)</span>
-                    </span>
-                  </div>
+                  {diffPressure !== null && (
+                    <div className="text-right border-l border-teal/20 pl-4">
+                      <span className="text-[11px] font-semibold text-navy-soft block">Pressure Index</span>
+                      <span className="font-mono text-lg font-bold text-navy">
+                        {curPressure} → {scnPressure}
+                        <span className="text-xs font-semibold text-teal-dark ml-1">({diffPressure} pts)</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -628,7 +785,7 @@ export default function ScenarioSimulator() {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
               {/* Waiting Time */}
               <div className="rounded border border-border bg-bg p-3.5 flex flex-col gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">Waiting Time</span>
@@ -696,8 +853,8 @@ export default function ScenarioSimulator() {
               Baseline vs Scenario Comparison
             </h3>
 
-            {/* Column headers */}
-            <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 py-2 border-b border-border">
+            {/* Column headers (desktop/tablet) */}
+            <div className="hidden sm:grid sm:grid-cols-[1fr_auto_auto_auto] items-center gap-4 py-2 border-b border-border">
               <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">Metric</span>
               <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft text-right">Baseline</span>
               <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft text-right">Scenario (What-If)</span>
@@ -787,46 +944,17 @@ export default function ScenarioSimulator() {
             />
           </div>
 
-          {/* Operational Interpretation */}
-          <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
-            <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy border-b border-border pb-3 mb-3">
-              Operational Interpretation
-            </h3>
-            <p className="text-[13.5px] leading-relaxed text-navy">
-              {diffWait !== null && Math.abs(diffWait) >= 1
-                ? `Expected waiting time is projected to ${diffWait > 0 ? "increase" : "decrease"} by approximately ${Math.abs(diffWait)} minutes compared to baseline conditions.`
-                : "Projected outcomes remain within expected operational parameters under the current scenario configuration."}{" "}
-              {scnScore !== null && curScore !== null && (
-                diffScore > 10
-                  ? `Crowding risk score rises from ${curScore} to ${scnScore} — placing the department in ${scnCrowd} risk.`
-                  : diffScore < -5
-                  ? `Crowding risk score improves from ${curScore} to ${scnScore}, significantly mitigating departmental strain.`
-                  : ""
-              )}
-            </p>
-
-            {/* Top contributing factors */}
-            {topFactors.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-border">
-                <p className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft mb-2">
-                  Contributing Prediction Factors (TreeSHAP)
-                </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {topFactors.map((f, i) => {
-                    const isUp = f.direction === "increases";
-                    return (
-                      <div key={i} className="flex items-center justify-between rounded border border-border bg-bg px-3 py-2">
-                        <span className="text-[12px] font-semibold text-navy">{f.feature}</span>
-                        <span className={`text-[12px] font-bold font-mono ${isUp ? "text-amber-dark" : "text-teal"}`}>
-                          {isUp ? "↑" : "↓"} {Math.round(f.importance * 100)}%
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Plain-Language What-If Scenario Explanation */}
+          <PredictionExplanation
+            moduleKey="scenario_simulator"
+            predictionPayload={scenarioData}
+            baselinePayload={baselineData}
+            operationalState={scenarioControls}
+            baselineState={BASELINE_STATE}
+            dataQualityAssessment={scenarioDataQuality}
+            isDemoMode={isDemoMode}
+            title="What-If Scenario Explanation"
+          />
 
           {/* Safety Disclaimer for Simulation */}
           <div className="rounded-md border border-border bg-bg p-3.5 text-[11.5px] text-navy-soft flex items-center gap-2">

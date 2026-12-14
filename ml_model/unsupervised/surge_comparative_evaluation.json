@@ -1,0 +1,1637 @@
+{
+  "evaluation_version": "1.0.0",
+  "generated_at_utc": "2026-12-09T05:01:21.780337+00:00",
+  "dataset": {
+    "path": "ml_model/data/ER_dataset.csv",
+    "sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+    "total_rows": 8760,
+    "provenance": "UNKNOWN / Empirically Synthetic (not real-world EHR data)",
+    "target_column": "is_surge",
+    "total_surge_rows": 67,
+    "prevalence_pct": 0.765,
+    "episode_count": 15,
+    "episode_duration_hours_min_max": [
+      3,
+      6
+    ],
+    "normal_arrival_equals_base_rate": 1.0,
+    "surge_multiplier_min_median_max": [
+      1.67,
+      2.43,
+      2.6
+    ],
+    "episodes": [
+      {
+        "start": "2024-03-25 01:00:00",
+        "end": "2024-03-25 04:00:00",
+        "hours": 4,
+        "min_arrival_rate": 5.0,
+        "max_arrival_rate": 16.0,
+        "max_occupancy": 40.0
+      },
+      {
+        "start": "2024-04-11 10:00:00",
+        "end": "2024-04-11 12:00:00",
+        "hours": 3,
+        "min_arrival_rate": 36.0,
+        "max_arrival_rate": 49.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-04-30 08:00:00",
+        "end": "2024-04-30 12:00:00",
+        "hours": 5,
+        "min_arrival_rate": 36.0,
+        "max_arrival_rate": 45.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-06-28 00:00:00",
+        "end": "2024-06-28 03:00:00",
+        "hours": 4,
+        "min_arrival_rate": 15.0,
+        "max_arrival_rate": 32.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-09-06 18:00:00",
+        "end": "2024-09-06 22:00:00",
+        "hours": 5,
+        "min_arrival_rate": 52.0,
+        "max_arrival_rate": 77.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-09-09 04:00:00",
+        "end": "2024-09-09 07:00:00",
+        "hours": 4,
+        "min_arrival_rate": 16.0,
+        "max_arrival_rate": 27.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-09-23 08:00:00",
+        "end": "2024-09-23 13:00:00",
+        "hours": 6,
+        "min_arrival_rate": 32.0,
+        "max_arrival_rate": 44.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-10-07 09:00:00",
+        "end": "2024-10-07 14:00:00",
+        "hours": 6,
+        "min_arrival_rate": 35.0,
+        "max_arrival_rate": 55.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-10-17 04:00:00",
+        "end": "2024-10-17 09:00:00",
+        "hours": 6,
+        "min_arrival_rate": 12.0,
+        "max_arrival_rate": 45.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-10-18 19:00:00",
+        "end": "2024-10-18 22:00:00",
+        "hours": 4,
+        "min_arrival_rate": 75.0,
+        "max_arrival_rate": 91.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-10-21 17:00:00",
+        "end": "2024-10-21 19:00:00",
+        "hours": 3,
+        "min_arrival_rate": 33.0,
+        "max_arrival_rate": 70.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-10-31 18:00:00",
+        "end": "2024-10-31 22:00:00",
+        "hours": 5,
+        "min_arrival_rate": 53.0,
+        "max_arrival_rate": 79.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-12-03 15:00:00",
+        "end": "2024-12-03 18:00:00",
+        "hours": 4,
+        "min_arrival_rate": 46.0,
+        "max_arrival_rate": 96.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-12-08 01:00:00",
+        "end": "2024-12-08 04:00:00",
+        "hours": 4,
+        "min_arrival_rate": 25.0,
+        "max_arrival_rate": 48.0,
+        "max_occupancy": 100.0
+      },
+      {
+        "start": "2024-12-10 20:00:00",
+        "end": "2024-12-10 23:00:00",
+        "hours": 4,
+        "min_arrival_rate": 21.0,
+        "max_arrival_rate": 69.0,
+        "max_occupancy": 100.0
+      }
+    ]
+  },
+  "splits": {
+    "train": {
+      "rows": 5256,
+      "pos": 16,
+      "episodes": 4
+    },
+    "validation": {
+      "rows": 1752,
+      "pos": 31,
+      "episodes": 6
+    },
+    "final_test": {
+      "rows": 1752,
+      "pos": 20,
+      "episodes": 5
+    }
+  },
+  "train_calibration_statistics": {
+    "kmeans_centroid_dist_quantiles": {
+      "p50": 1.4707,
+      "p90": 1.966,
+      "p95": 2.1473,
+      "p975": 2.4273,
+      "p99": 3.1444,
+      "p995": 3.6699
+    },
+    "legacy_threshold_vs_train_median_note": "Legacy SURGE_CLUSTER_DIST_THRESHOLD (1.4) fell below Train median (1.4707), causing >54% false positive rate.",
+    "historical_cutoff_discrepancy": {
+      "legacy_backend_occupancy_cutoff": 88.0,
+      "legacy_chatbot_and_demo_occupancy_cutoff": 85.0,
+      "unified_policy": "Canonical backend defines occupancy > 88.0% as ELEVATED_RISK capacity pressure (not standalone arrival surge); chatbot proxies backend exclusively and frontend DEMO mode matches backend."
+    },
+    "diurnal_baselines": {
+      "hour_weekend": {
+        "0_0": {
+          "mean": 9.3248,
+          "std": 3.9875
+        },
+        "0_1": {
+          "mean": 12.5323,
+          "std": 3.5929
+        },
+        "1_0": {
+          "mean": 9.0955,
+          "std": 3.6634
+        },
+        "1_1": {
+          "mean": 12.4032,
+          "std": 3.3557
+        },
+        "2_0": {
+          "mean": 8.7006,
+          "std": 3.1347
+        },
+        "2_1": {
+          "mean": 12.5161,
+          "std": 3.7185
+        },
+        "3_0": {
+          "mean": 9.2611,
+          "std": 3.2407
+        },
+        "3_1": {
+          "mean": 12.6452,
+          "std": 3.354
+        },
+        "4_0": {
+          "mean": 8.7771,
+          "std": 3.4429
+        },
+        "4_1": {
+          "mean": 12.2581,
+          "std": 3.8022
+        },
+        "5_0": {
+          "mean": 9.1529,
+          "std": 3.3034
+        },
+        "5_1": {
+          "mean": 12.4516,
+          "std": 3.1761
+        },
+        "6_0": {
+          "mean": 8.9745,
+          "std": 3.5173
+        },
+        "6_1": {
+          "mean": 12.4839,
+          "std": 3.5609
+        },
+        "7_0": {
+          "mean": 9.2739,
+          "std": 3.4074
+        },
+        "7_1": {
+          "mean": 12.7903,
+          "std": 3.5164
+        },
+        "8_0": {
+          "mean": 18.758,
+          "std": 4.1191
+        },
+        "8_1": {
+          "mean": 21.8548,
+          "std": 4.0926
+        },
+        "9_0": {
+          "mean": 18.8981,
+          "std": 4.0179
+        },
+        "9_1": {
+          "mean": 22.0323,
+          "std": 2.6977
+        },
+        "10_0": {
+          "mean": 18.6879,
+          "std": 4.6477
+        },
+        "10_1": {
+          "mean": 21.7903,
+          "std": 4.1217
+        },
+        "11_0": {
+          "mean": 18.707,
+          "std": 3.9195
+        },
+        "11_1": {
+          "mean": 22.4839,
+          "std": 3.5005
+        },
+        "12_0": {
+          "mean": 18.5669,
+          "std": 4.6413
+        },
+        "12_1": {
+          "mean": 20.8065,
+          "std": 3.6612
+        },
+        "13_0": {
+          "mean": 18.6688,
+          "std": 3.3881
+        },
+        "13_1": {
+          "mean": 21.2581,
+          "std": 3.3969
+        },
+        "14_0": {
+          "mean": 18.1338,
+          "std": 3.3743
+        },
+        "14_1": {
+          "mean": 22.1452,
+          "std": 3.6388
+        },
+        "15_0": {
+          "mean": 18.4076,
+          "std": 3.4733
+        },
+        "15_1": {
+          "mean": 22.6129,
+          "std": 3.5221
+        },
+        "16_0": {
+          "mean": 18.707,
+          "std": 3.6502
+        },
+        "16_1": {
+          "mean": 22.4516,
+          "std": 3.8695
+        },
+        "17_0": {
+          "mean": 18.707,
+          "std": 3.5051
+        },
+        "17_1": {
+          "mean": 21.2742,
+          "std": 3.7773
+        },
+        "18_0": {
+          "mean": 28.8981,
+          "std": 4.9071
+        },
+        "18_1": {
+          "mean": 32.3387,
+          "std": 5.0113
+        },
+        "19_0": {
+          "mean": 29.293,
+          "std": 4.8242
+        },
+        "19_1": {
+          "mean": 32.6613,
+          "std": 5.0145
+        },
+        "20_0": {
+          "mean": 28.9554,
+          "std": 4.7909
+        },
+        "20_1": {
+          "mean": 31.1613,
+          "std": 4.8458
+        },
+        "21_0": {
+          "mean": 28.7643,
+          "std": 4.5856
+        },
+        "21_1": {
+          "mean": 33.1613,
+          "std": 4.6841
+        },
+        "22_0": {
+          "mean": 29.1656,
+          "std": 4.9197
+        },
+        "22_1": {
+          "mean": 31.8548,
+          "std": 4.6689
+        },
+        "23_0": {
+          "mean": 9.0637,
+          "std": 3.0206
+        },
+        "23_1": {
+          "mean": 12.5645,
+          "std": 3.7224
+        }
+      },
+      "hour_only": {
+        "0": {
+          "mean": 10.2329,
+          "std": 4.1337
+        },
+        "1": {
+          "mean": 10.032,
+          "std": 3.8711
+        },
+        "2": {
+          "mean": 9.7808,
+          "std": 3.7241
+        },
+        "3": {
+          "mean": 10.2192,
+          "std": 3.6052
+        },
+        "4": {
+          "mean": 9.7626,
+          "std": 3.8728
+        },
+        "5": {
+          "mean": 10.0868,
+          "std": 3.5847
+        },
+        "6": {
+          "mean": 9.968,
+          "std": 3.8616
+        },
+        "7": {
+          "mean": 10.2694,
+          "std": 3.7801
+        },
+        "8": {
+          "mean": 19.6347,
+          "std": 4.334
+        },
+        "9": {
+          "mean": 19.7854,
+          "std": 3.9486
+        },
+        "10": {
+          "mean": 19.5662,
+          "std": 4.7089
+        },
+        "11": {
+          "mean": 19.7763,
+          "std": 4.163
+        },
+        "12": {
+          "mean": 19.2009,
+          "std": 4.4932
+        },
+        "13": {
+          "mean": 19.4018,
+          "std": 3.5791
+        },
+        "14": {
+          "mean": 19.2694,
+          "std": 3.8902
+        },
+        "15": {
+          "mean": 19.5982,
+          "std": 3.9635
+        },
+        "16": {
+          "mean": 19.7671,
+          "std": 4.0722
+        },
+        "17": {
+          "mean": 19.4338,
+          "std": 3.7587
+        },
+        "18": {
+          "mean": 29.8721,
+          "std": 5.1645
+        },
+        "19": {
+          "mean": 30.2466,
+          "std": 5.0993
+        },
+        "20": {
+          "mean": 29.5799,
+          "std": 4.8977
+        },
+        "21": {
+          "mean": 30.0091,
+          "std": 5.0128
+        },
+        "22": {
+          "mean": 29.9269,
+          "std": 4.9894
+        },
+        "23": {
+          "mean": 10.0548,
+          "std": 3.5924
+        }
+      }
+    }
+  },
+  "legacy_reproduction": {
+    "validation": {
+      "cluster_signal_gt_1_4": {
+        "total_samples": 1752,
+        "actual_positives": 31,
+        "tp": 26,
+        "fp": 968,
+        "fn": 5,
+        "tn": 753,
+        "confusion_matrix": [
+          [
+            753,
+            968
+          ],
+          [
+            5,
+            26
+          ]
+        ],
+        "precision": 0.0262,
+        "recall": 0.8387,
+        "f1": 0.0507,
+        "specificity": 0.4375,
+        "fpr": 0.5625,
+        "fnr": 0.1613,
+        "balanced_accuracy": 0.6381,
+        "pr_auc": 0.4347,
+        "roc_auc": 0.7926,
+        "episodes_total": 6,
+        "episodes_detected": 6,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.167,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 785,
+        "alert_state_counts": {}
+      },
+      "statistical_signal_flat_1_3x": {
+        "total_samples": 1752,
+        "actual_positives": 31,
+        "tp": 27,
+        "fp": 226,
+        "fn": 4,
+        "tn": 1495,
+        "confusion_matrix": [
+          [
+            1495,
+            226
+          ],
+          [
+            4,
+            27
+          ]
+        ],
+        "precision": 0.1067,
+        "recall": 0.871,
+        "f1": 0.1901,
+        "specificity": 0.8687,
+        "fpr": 0.1313,
+        "fnr": 0.129,
+        "balanced_accuracy": 0.8698,
+        "pr_auc": 0.4282,
+        "roc_auc": 0.9329,
+        "episodes_total": 6,
+        "episodes_detected": 6,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.167,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 272,
+        "alert_state_counts": {}
+      },
+      "occupancy_signal_gt_88": {
+        "total_samples": 1752,
+        "actual_positives": 31,
+        "tp": 25,
+        "fp": 406,
+        "fn": 6,
+        "tn": 1315,
+        "confusion_matrix": [
+          [
+            1315,
+            406
+          ],
+          [
+            6,
+            25
+          ]
+        ],
+        "precision": 0.058,
+        "recall": 0.8065,
+        "f1": 0.1082,
+        "specificity": 0.7641,
+        "fpr": 0.2359,
+        "fnr": 0.1935,
+        "balanced_accuracy": 0.7853,
+        "pr_auc": 0.0618,
+        "roc_auc": 0.8313,
+        "episodes_total": 6,
+        "episodes_detected": 6,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.333,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 339,
+        "alert_state_counts": {}
+      },
+      "hybrid_or_combined": {
+        "total_samples": 1752,
+        "actual_positives": 31,
+        "tp": 30,
+        "fp": 1068,
+        "fn": 1,
+        "tn": 653,
+        "confusion_matrix": [
+          [
+            653,
+            1068
+          ],
+          [
+            1,
+            30
+          ]
+        ],
+        "precision": 0.0273,
+        "recall": 0.9677,
+        "f1": 0.0531,
+        "specificity": 0.3794,
+        "fpr": 0.6206,
+        "fnr": 0.0323,
+        "balanced_accuracy": 0.6736,
+        "pr_auc": 0.437,
+        "roc_auc": 0.8591,
+        "episodes_total": 6,
+        "episodes_detected": 6,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.0,
+        "max_detection_delay_hours": 0,
+        "state_transitions": 691,
+        "alert_state_counts": {}
+      }
+    },
+    "final_test": {
+      "cluster_signal_gt_1_4": {
+        "total_samples": 1752,
+        "actual_positives": 20,
+        "tp": 19,
+        "fp": 952,
+        "fn": 1,
+        "tn": 780,
+        "confusion_matrix": [
+          [
+            780,
+            952
+          ],
+          [
+            1,
+            19
+          ]
+        ],
+        "precision": 0.0196,
+        "recall": 0.95,
+        "f1": 0.0383,
+        "specificity": 0.4503,
+        "fpr": 0.5497,
+        "fnr": 0.05,
+        "balanced_accuracy": 0.7002,
+        "pr_auc": 0.8273,
+        "roc_auc": 0.9524,
+        "episodes_total": 5,
+        "episodes_detected": 5,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.2,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 844,
+        "alert_state_counts": {}
+      },
+      "statistical_signal_flat_1_3x": {
+        "total_samples": 1752,
+        "actual_positives": 20,
+        "tp": 20,
+        "fp": 284,
+        "fn": 0,
+        "tn": 1448,
+        "confusion_matrix": [
+          [
+            1448,
+            284
+          ],
+          [
+            0,
+            20
+          ]
+        ],
+        "precision": 0.0658,
+        "recall": 1.0,
+        "f1": 0.1235,
+        "specificity": 0.836,
+        "fpr": 0.164,
+        "fnr": 0.0,
+        "balanced_accuracy": 0.918,
+        "pr_auc": 0.7319,
+        "roc_auc": 0.985,
+        "episodes_total": 5,
+        "episodes_detected": 5,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.0,
+        "max_detection_delay_hours": 0,
+        "state_transitions": 264,
+        "alert_state_counts": {}
+      },
+      "occupancy_signal_gt_88": {
+        "total_samples": 1752,
+        "actual_positives": 20,
+        "tp": 19,
+        "fp": 506,
+        "fn": 1,
+        "tn": 1226,
+        "confusion_matrix": [
+          [
+            1226,
+            506
+          ],
+          [
+            1,
+            19
+          ]
+        ],
+        "precision": 0.0362,
+        "recall": 0.95,
+        "f1": 0.0697,
+        "specificity": 0.7079,
+        "fpr": 0.2921,
+        "fnr": 0.05,
+        "balanced_accuracy": 0.8289,
+        "pr_auc": 0.0421,
+        "roc_auc": 0.8602,
+        "episodes_total": 5,
+        "episodes_detected": 5,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.2,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 366,
+        "alert_state_counts": {}
+      },
+      "hybrid_or_combined": {
+        "total_samples": 1752,
+        "actual_positives": 20,
+        "tp": 20,
+        "fp": 1080,
+        "fn": 0,
+        "tn": 652,
+        "confusion_matrix": [
+          [
+            652,
+            1080
+          ],
+          [
+            0,
+            20
+          ]
+        ],
+        "precision": 0.0182,
+        "recall": 1.0,
+        "f1": 0.0357,
+        "specificity": 0.3764,
+        "fpr": 0.6236,
+        "fnr": 0.0,
+        "balanced_accuracy": 0.6882,
+        "pr_auc": 0.8294,
+        "roc_auc": 0.9852,
+        "episodes_total": 5,
+        "episodes_detected": 5,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.0,
+        "max_detection_delay_hours": 0,
+        "state_transitions": 720,
+        "alert_state_counts": {}
+      }
+    },
+    "full_dataset": {
+      "cluster_signal_gt_1_4": {
+        "total_samples": 8760,
+        "actual_positives": 67,
+        "tp": 57,
+        "fp": 4819,
+        "fn": 10,
+        "tn": 3874,
+        "confusion_matrix": [
+          [
+            3874,
+            4819
+          ],
+          [
+            10,
+            57
+          ]
+        ],
+        "precision": 0.0117,
+        "recall": 0.8507,
+        "f1": 0.0231,
+        "specificity": 0.4456,
+        "fpr": 0.5544,
+        "fnr": 0.1493,
+        "balanced_accuracy": 0.6482,
+        "pr_auc": 0.4432,
+        "roc_auc": 0.8229,
+        "episodes_total": 15,
+        "episodes_detected": 15,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.133,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 4148,
+        "alert_state_counts": {}
+      },
+      "statistical_signal_flat_1_3x": {
+        "total_samples": 8760,
+        "actual_positives": 67,
+        "tp": 57,
+        "fp": 1297,
+        "fn": 10,
+        "tn": 7396,
+        "confusion_matrix": [
+          [
+            7396,
+            1297
+          ],
+          [
+            10,
+            57
+          ]
+        ],
+        "precision": 0.0421,
+        "recall": 0.8507,
+        "f1": 0.0802,
+        "specificity": 0.8508,
+        "fpr": 0.1492,
+        "fnr": 0.1493,
+        "balanced_accuracy": 0.8508,
+        "pr_auc": 0.3802,
+        "roc_auc": 0.9088,
+        "episodes_total": 15,
+        "episodes_detected": 14,
+        "episode_recall": 0.9333,
+        "mean_detection_delay_hours": 0.071,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 1340,
+        "alert_state_counts": {}
+      },
+      "occupancy_signal_gt_88": {
+        "total_samples": 8760,
+        "actual_positives": 67,
+        "tp": 54,
+        "fp": 2275,
+        "fn": 13,
+        "tn": 6418,
+        "confusion_matrix": [
+          [
+            6418,
+            2275
+          ],
+          [
+            13,
+            54
+          ]
+        ],
+        "precision": 0.0232,
+        "recall": 0.806,
+        "f1": 0.0451,
+        "specificity": 0.7383,
+        "fpr": 0.2617,
+        "fnr": 0.194,
+        "balanced_accuracy": 0.7721,
+        "pr_auc": 0.0247,
+        "roc_auc": 0.7985,
+        "episodes_total": 15,
+        "episodes_detected": 14,
+        "episode_recall": 0.9333,
+        "mean_detection_delay_hours": 0.214,
+        "max_detection_delay_hours": 1,
+        "state_transitions": 1818,
+        "alert_state_counts": {}
+      },
+      "hybrid_or_combined": {
+        "total_samples": 8760,
+        "actual_positives": 67,
+        "tp": 63,
+        "fp": 5404,
+        "fn": 4,
+        "tn": 3289,
+        "confusion_matrix": [
+          [
+            3289,
+            5404
+          ],
+          [
+            4,
+            63
+          ]
+        ],
+        "precision": 0.0115,
+        "recall": 0.9403,
+        "f1": 0.0228,
+        "specificity": 0.3784,
+        "fpr": 0.6216,
+        "fnr": 0.0597,
+        "balanced_accuracy": 0.6593,
+        "pr_auc": 0.4442,
+        "roc_auc": 0.8723,
+        "episodes_total": 15,
+        "episodes_detected": 15,
+        "episode_recall": 1.0,
+        "mean_detection_delay_hours": 0.0,
+        "max_detection_delay_hours": 0,
+        "state_transitions": 3582,
+        "alert_state_counts": {}
+      }
+    }
+  },
+  "signal_pr_auc": {
+    "validation": {
+      "diurnal_z_score": 0.9424,
+      "hour_only_z_score": 0.9179,
+      "kmeans_centroid_distance": 0.4347,
+      "waiting_time_minutes": 0.5443,
+      "occupancy_percent": 0.0618
+    },
+    "final_test": {
+      "diurnal_z_score": 1.0,
+      "hour_only_z_score": 1.0,
+      "kmeans_centroid_distance": 0.8273,
+      "waiting_time_minutes": 0.8041,
+      "occupancy_percent": 0.0421
+    }
+  },
+  "validation_threshold_sweep": [
+    {
+      "z_surge": 2.0,
+      "d_surge": 3.14,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 12,
+      "fn": 3,
+      "tn": 1709,
+      "confusion_matrix": [
+        [
+          1709,
+          12
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.7,
+      "recall": 0.9032,
+      "f1": 0.7887,
+      "specificity": 0.993,
+      "fpr": 0.007,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9481,
+      "pr_auc": 0.9258,
+      "roc_auc": 0.9702,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 277,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 570,
+        "SURGE_DETECTED": 40,
+        "RECOVERY": 36
+      }
+    },
+    {
+      "z_surge": 2.0,
+      "d_surge": 3.67,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 4,
+      "fn": 3,
+      "tn": 1717,
+      "confusion_matrix": [
+        [
+          1717,
+          4
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.875,
+      "recall": 0.9032,
+      "f1": 0.8889,
+      "specificity": 0.9977,
+      "fpr": 0.0023,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9505,
+      "pr_auc": 0.9346,
+      "roc_auc": 0.9732,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 266,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 587,
+        "SURGE_DETECTED": 32,
+        "RECOVERY": 27
+      }
+    },
+    {
+      "z_surge": 2.25,
+      "d_surge": 3.14,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 11,
+      "fn": 3,
+      "tn": 1710,
+      "confusion_matrix": [
+        [
+          1710,
+          11
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.7179,
+      "recall": 0.9032,
+      "f1": 0.8,
+      "specificity": 0.9936,
+      "fpr": 0.0064,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9484,
+      "pr_auc": 0.9201,
+      "roc_auc": 0.9682,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 277,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 571,
+        "SURGE_DETECTED": 39,
+        "RECOVERY": 36
+      }
+    },
+    {
+      "z_surge": 2.25,
+      "d_surge": 3.67,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 3,
+      "fn": 3,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.9032,
+      "recall": 0.9032,
+      "f1": 0.9032,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9507,
+      "pr_auc": 0.9281,
+      "roc_auc": 0.9707,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 264,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 592,
+        "SURGE_DETECTED": 31,
+        "RECOVERY": 23
+      }
+    },
+    {
+      "z_surge": 2.5,
+      "d_surge": 3.14,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 11,
+      "fn": 3,
+      "tn": 1710,
+      "confusion_matrix": [
+        [
+          1710,
+          11
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.7179,
+      "recall": 0.9032,
+      "f1": 0.8,
+      "specificity": 0.9936,
+      "fpr": 0.0064,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9484,
+      "pr_auc": 0.9079,
+      "roc_auc": 0.9661,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 277,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 571,
+        "SURGE_DETECTED": 39,
+        "RECOVERY": 36
+      }
+    },
+    {
+      "z_surge": 2.5,
+      "d_surge": 3.67,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 3,
+      "fn": 3,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.9032,
+      "recall": 0.9032,
+      "f1": 0.9032,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9507,
+      "pr_auc": 0.9237,
+      "roc_auc": 0.969,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 264,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 592,
+        "SURGE_DETECTED": 31,
+        "RECOVERY": 23
+      }
+    },
+    {
+      "z_surge": 2.75,
+      "d_surge": 3.14,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 27,
+      "fp": 11,
+      "fn": 4,
+      "tn": 1710,
+      "confusion_matrix": [
+        [
+          1710,
+          11
+        ],
+        [
+          4,
+          27
+        ]
+      ],
+      "precision": 0.7105,
+      "recall": 0.871,
+      "f1": 0.7826,
+      "specificity": 0.9936,
+      "fpr": 0.0064,
+      "fnr": 0.129,
+      "balanced_accuracy": 0.9323,
+      "pr_auc": 0.8932,
+      "roc_auc": 0.964,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.167,
+      "max_detection_delay_hours": 1,
+      "state_transitions": 278,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 572,
+        "SURGE_DETECTED": 38,
+        "RECOVERY": 36
+      }
+    },
+    {
+      "z_surge": 2.75,
+      "d_surge": 3.67,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 27,
+      "fp": 3,
+      "fn": 4,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          4,
+          27
+        ]
+      ],
+      "precision": 0.9,
+      "recall": 0.871,
+      "f1": 0.8852,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.129,
+      "balanced_accuracy": 0.9346,
+      "pr_auc": 0.914,
+      "roc_auc": 0.9674,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.167,
+      "max_detection_delay_hours": 1,
+      "state_transitions": 265,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 593,
+        "SURGE_DETECTED": 30,
+        "RECOVERY": 23
+      }
+    },
+    {
+      "z_surge": 3.0,
+      "d_surge": 3.14,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 27,
+      "fp": 11,
+      "fn": 4,
+      "tn": 1710,
+      "confusion_matrix": [
+        [
+          1710,
+          11
+        ],
+        [
+          4,
+          27
+        ]
+      ],
+      "precision": 0.7105,
+      "recall": 0.871,
+      "f1": 0.7826,
+      "specificity": 0.9936,
+      "fpr": 0.0064,
+      "fnr": 0.129,
+      "balanced_accuracy": 0.9323,
+      "pr_auc": 0.8742,
+      "roc_auc": 0.9615,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.167,
+      "max_detection_delay_hours": 1,
+      "state_transitions": 278,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 572,
+        "SURGE_DETECTED": 38,
+        "RECOVERY": 36
+      }
+    },
+    {
+      "z_surge": 3.0,
+      "d_surge": 3.67,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 27,
+      "fp": 3,
+      "fn": 4,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          4,
+          27
+        ]
+      ],
+      "precision": 0.9,
+      "recall": 0.871,
+      "f1": 0.8852,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.129,
+      "balanced_accuracy": 0.9346,
+      "pr_auc": 0.9027,
+      "roc_auc": 0.9654,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.167,
+      "max_detection_delay_hours": 1,
+      "state_transitions": 265,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 593,
+        "SURGE_DETECTED": 30,
+        "RECOVERY": 23
+      }
+    },
+    {
+      "z_surge": 3.5,
+      "d_surge": 3.14,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 25,
+      "fp": 11,
+      "fn": 6,
+      "tn": 1710,
+      "confusion_matrix": [
+        [
+          1710,
+          11
+        ],
+        [
+          6,
+          25
+        ]
+      ],
+      "precision": 0.6944,
+      "recall": 0.8065,
+      "f1": 0.7463,
+      "specificity": 0.9936,
+      "fpr": 0.0064,
+      "fnr": 0.1935,
+      "balanced_accuracy": 0.9,
+      "pr_auc": 0.8288,
+      "roc_auc": 0.9538,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.167,
+      "max_detection_delay_hours": 1,
+      "state_transitions": 280,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 572,
+        "SURGE_DETECTED": 36,
+        "RECOVERY": 38
+      }
+    },
+    {
+      "z_surge": 3.5,
+      "d_surge": 3.67,
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 25,
+      "fp": 3,
+      "fn": 6,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          6,
+          25
+        ]
+      ],
+      "precision": 0.8929,
+      "recall": 0.8065,
+      "f1": 0.8475,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.1935,
+      "balanced_accuracy": 0.9024,
+      "pr_auc": 0.8742,
+      "roc_auc": 0.9615,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.167,
+      "max_detection_delay_hours": 1,
+      "state_transitions": 267,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 593,
+        "SURGE_DETECTED": 28,
+        "RECOVERY": 25
+      }
+    }
+  ],
+  "validation_selected_policy": {
+    "policy_thresholds": {
+      "z_surge": 2.5,
+      "z_elevated": 2.0,
+      "z_recovery": 1.5,
+      "cluster_dist_surge": 3.67,
+      "cluster_dist_elevated": 2.15,
+      "cluster_dist_recovery": 2.0,
+      "occupancy_elevated": 88.0,
+      "occupancy_recovery": 82.0,
+      "hysteresis_steps": 2
+    },
+    "without_hysteresis": {
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 3,
+      "fn": 3,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.9032,
+      "recall": 0.9032,
+      "f1": 0.9032,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9507,
+      "pr_auc": 0.9237,
+      "roc_auc": 0.969,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 353,
+      "alert_state_counts": {
+        "NORMAL": 1306,
+        "ELEVATED_RISK": 415,
+        "SURGE_DETECTED": 31
+      }
+    },
+    "with_hysteresis": {
+      "total_samples": 1752,
+      "actual_positives": 31,
+      "tp": 28,
+      "fp": 3,
+      "fn": 3,
+      "tn": 1718,
+      "confusion_matrix": [
+        [
+          1718,
+          3
+        ],
+        [
+          3,
+          28
+        ]
+      ],
+      "precision": 0.9032,
+      "recall": 0.9032,
+      "f1": 0.9032,
+      "specificity": 0.9983,
+      "fpr": 0.0017,
+      "fnr": 0.0968,
+      "balanced_accuracy": 0.9507,
+      "pr_auc": 0.9237,
+      "roc_auc": 0.969,
+      "episodes_total": 6,
+      "episodes_detected": 6,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 264,
+      "alert_state_counts": {
+        "NORMAL": 1106,
+        "ELEVATED_RISK": 592,
+        "SURGE_DETECTED": 31,
+        "RECOVERY": 23
+      }
+    }
+  },
+  "improved_final_test_results": {
+    "statistical_diurnal_z_only": {
+      "total_samples": 1752,
+      "actual_positives": 20,
+      "tp": 20,
+      "fp": 6,
+      "fn": 0,
+      "tn": 1726,
+      "confusion_matrix": [
+        [
+          1726,
+          6
+        ],
+        [
+          0,
+          20
+        ]
+      ],
+      "precision": 0.7692,
+      "recall": 1.0,
+      "f1": 0.8696,
+      "specificity": 0.9965,
+      "fpr": 0.0035,
+      "fnr": 0.0,
+      "balanced_accuracy": 0.9983,
+      "pr_auc": 1.0,
+      "roc_auc": 1.0,
+      "episodes_total": 5,
+      "episodes_detected": 5,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 22,
+      "alert_state_counts": {}
+    },
+    "kmeans_tail_p995_only": {
+      "total_samples": 1752,
+      "actual_positives": 20,
+      "tp": 16,
+      "fp": 9,
+      "fn": 4,
+      "tn": 1723,
+      "confusion_matrix": [
+        [
+          1723,
+          9
+        ],
+        [
+          4,
+          16
+        ]
+      ],
+      "precision": 0.64,
+      "recall": 0.8,
+      "f1": 0.7111,
+      "specificity": 0.9948,
+      "fpr": 0.0052,
+      "fnr": 0.2,
+      "balanced_accuracy": 0.8974,
+      "pr_auc": 0.8273,
+      "roc_auc": 0.9524,
+      "episodes_total": 5,
+      "episodes_detected": 5,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.8,
+      "max_detection_delay_hours": 2,
+      "state_transitions": 28,
+      "alert_state_counts": {}
+    },
+    "hybrid_4state_stateless": {
+      "total_samples": 1752,
+      "actual_positives": 20,
+      "tp": 20,
+      "fp": 15,
+      "fn": 0,
+      "tn": 1717,
+      "confusion_matrix": [
+        [
+          1717,
+          15
+        ],
+        [
+          0,
+          20
+        ]
+      ],
+      "precision": 0.5714,
+      "recall": 1.0,
+      "f1": 0.7273,
+      "specificity": 0.9913,
+      "fpr": 0.0087,
+      "fnr": 0.0,
+      "balanced_accuracy": 0.9957,
+      "pr_auc": 0.9951,
+      "roc_auc": 0.9999,
+      "episodes_total": 5,
+      "episodes_detected": 5,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 426,
+      "alert_state_counts": {
+        "NORMAL": 1200,
+        "ELEVATED_RISK": 517,
+        "SURGE_DETECTED": 35
+      }
+    },
+    "hybrid_4state_with_hysteresis": {
+      "total_samples": 1752,
+      "actual_positives": 20,
+      "tp": 20,
+      "fp": 15,
+      "fn": 0,
+      "tn": 1717,
+      "confusion_matrix": [
+        [
+          1717,
+          15
+        ],
+        [
+          0,
+          20
+        ]
+      ],
+      "precision": 0.5714,
+      "recall": 1.0,
+      "f1": 0.7273,
+      "specificity": 0.9913,
+      "fpr": 0.0087,
+      "fnr": 0.0,
+      "balanced_accuracy": 0.9957,
+      "pr_auc": 0.9951,
+      "roc_auc": 0.9999,
+      "episodes_total": 5,
+      "episodes_detected": 5,
+      "episode_recall": 1.0,
+      "mean_detection_delay_hours": 0.0,
+      "max_detection_delay_hours": 0,
+      "state_transitions": 281,
+      "alert_state_counts": {
+        "NORMAL": 947,
+        "ELEVATED_RISK": 685,
+        "SURGE_DETECTED": 35,
+        "RECOVERY": 85
+      }
+    }
+  },
+  "chart_generated": "ml_model/charts/surge_signal_pr_comparison.png"
+}

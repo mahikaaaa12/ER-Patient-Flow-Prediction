@@ -1,16 +1,113 @@
 [
   {
+    "id": "rec-surge-mitigation",
+    "category": "ARRIVAL PRESSURE",
+    "title": "Activate Emergency Arrival Surge Protocol & Notify EMS",
+    "recommendation": "Activate Emergency Department Internal Surge Plan (Level 1) and notify the administrative nursing supervisor.",
+    "priority": "CRITICAL",
+    "created_at": "2026-12-07T07:43:38.494087+00:00",
+    "due_time": "07:53 AM",
+    "status": "COMPLETED",
+    "response_option": "Action Planned",
+    "notes": "Testing operational acknowledgement workflow",
+    "acknowledged_at": "2026-10-09T14:00:00Z",
+    "contributing_factors": [
+      "Arrival Rate Velocity (+35%)",
+      "Cluster-Based Anomaly Signal (K-Means) (+95%)",
+      "Statistical Arrival Anomaly Signal (+100%)",
+      "Operational Occupancy Threshold Violation (+90%)"
+    ],
+    "contributing_signals": [
+      "cluster_anomaly",
+      "statistical_anomaly",
+      "operational_threshold",
+      "telemetry_arrival_critical"
+    ],
+    "source_prediction": "Hybrid K-Means and Statistical Surge Detector",
+    "urgency": "IMMEDIATE",
+    "reason": "Arrival rate spike (35 pts/hr) deviating from statistical and cluster baselines (Cluster-Based Anomaly Signal (K-Means), Statistical Arrival Anomaly Signal, Operational Occupancy Threshold Violation, Critical Arrival Rate Telemetry (>=35 pts/hr)).",
+    "explanation_detail": {
+      "detection_rationale": "Arrival surge was detected via: Cluster-Based Anomaly Signal (K-Means), Statistical Arrival Anomaly Signal, Operational Occupancy Threshold Violation, Critical Arrival Rate Telemetry (>=35 pts/hr).",
+      "contributing_factors": [
+        {
+          "name": "Arrival Rate Velocity",
+          "impact": "increases_pressure",
+          "contribution_score": 35.0,
+          "detail": "35 arrivals per hour"
+        },
+        {
+          "name": "Cluster-Based Anomaly Signal (K-Means)",
+          "impact": "increases_pressure",
+          "contribution_score": 95.0,
+          "detail": "Nearest K-Means centroid distance 8.521 > 1.4"
+        },
+        {
+          "name": "Statistical Arrival Anomaly Signal",
+          "impact": "increases_pressure",
+          "contribution_score": 100.0,
+          "detail": "Arrival velocity exceeds diurnal statistical upper threshold (28.6 pts/hr)"
+        },
+        {
+          "name": "Operational Occupancy Threshold Violation",
+          "impact": "increases_pressure",
+          "contribution_score": 90.0,
+          "detail": "Occupancy 90.0% > 88.0%"
+        }
+      ],
+      "strongest_influencer": "Cluster-Based Anomaly Signal (K-Means), Statistical Arrival Anomaly Signal, Operational Occupancy Threshold Violation, Critical Arrival Rate Telemetry (>=35 pts/hr)",
+      "triggering_prediction": "Hybrid K-Means & Statistical Surge Detector status 'ANOMALOUS SURGE DETECTED' (deviation +94%; signals: cluster_anomaly, statistical_anomaly, operational_threshold, telemetry_arrival_critical).",
+      "expected_operational_condition": "Rapid influx of unannounced patients is expected to increase waiting queue pressure over the next hour.",
+      "staff_review_guidance": "Staff should review EMS ambulance diversion status, intake hallway registration readiness, and rapid triage staging.",
+      "disclaimer": "Non-causal model attribution: Feature attributions indicate statistical associations in department telemetry and do not imply direct clinical causality."
+    },
+    "priority_score": 41.0,
+    "model_confidence": null,
+    "issue_trend": "STABLE",
+    "escalation_detected": false,
+    "requires_human_confirmation_to_resolve": true,
+    "historical_occurrence_count": 2,
+    "audit_history": [
+      {
+        "timestamp": "2026-12-07T07:43:38.494087+00:00",
+        "event": "ACTION_DETECTED",
+        "priority": "CRITICAL",
+        "details": "Issue detected with CRITICAL priority by Hybrid K-Means and Statistical Surge Detector"
+      },
+      {
+        "timestamp": "2026-10-09T14:00:00Z",
+        "event": "ACTION_ACKNOWLEDGED",
+        "response_option": "Action Planned",
+        "notes": "Testing operational acknowledgement workflow",
+        "acknowledged_by": null,
+        "previous_status": "NEW"
+      },
+      {
+        "timestamp": "2026-12-07T07:43:38.497598+00:00",
+        "event": "ACTION_RESOLVED",
+        "resolution_notes": "Marked resolved by command staff.",
+        "resolved_by": null,
+        "previous_status": "MONITORING"
+      }
+    ],
+    "condition_changed_since_ack": false,
+    "condition_change_summary": null,
+    "resolved_at": "2026-12-07T07:43:38.497598+00:00",
+    "resolution_notes": "Marked resolved by command staff.",
+    "resolved_by": null,
+    "acknowledged_by": null
+  },
+  {
     "id": "rec-bed-capacity",
     "category": "BED CAPACITY",
     "title": "Accelerate Inpatient Transfers & Activate Discharge Lounge",
     "recommendation": "Coordinate with hospital bed command to expedite pending inpatient transfers and clear emergency department boarding bays.",
     "priority": "CRITICAL",
-    "created_at": "2026-10-14T18:52:07.234503+00:00",
-    "due_time": "07:07 PM",
-    "status": "COMPLETED",
-    "response_option": "Action Planned",
-    "notes": "Testing operational acknowledgement workflow",
-    "acknowledged_at": "2026-10-09T14:00:00Z",
+    "created_at": "2026-12-07T07:43:38.494087+00:00",
+    "due_time": "07:58 AM",
+    "status": "NEW",
+    "response_option": null,
+    "notes": null,
+    "acknowledged_at": null,
     "contributing_factors": [
       "Occupancy Percent (+90%)",
       "Patients Waiting (+17%)",
@@ -18,7 +115,14 @@
       "Arrival Rate (+5%)",
       "Available Beds (+2%)"
     ],
-    "source_prediction": "Supervised XGBoost Classifier & LSTM Forecast",
+    "contributing_signals": [
+      "ml_crowding_classifier",
+      "telemetry_occupancy_percent",
+      "telemetry_available_beds",
+      "telemetry_arrival_rate",
+      "telemetry_crowding_score"
+    ],
+    "source_prediction": "Department Bed Telemetry",
     "urgency": "IMMEDIATE",
     "reason": "Current occupancy (90%) exceeds standard operational safety thresholds (80%) while demand is rising.",
     "explanation_detail": {
@@ -50,12 +154,12 @@
         }
       ],
       "strongest_influencer": "Feature attribution indicates 'Occupancy Percent' has the strongest mathematical influence on this capacity alert.",
-      "triggering_prediction": "XGBoost Crowding Classifier score 100.0/100 and LSTM 3h forecast of 33 patients.",
+      "triggering_prediction": "Live telemetry occupancy at 90% and arrival rate of 35 pts/hr.",
       "expected_operational_condition": "Treatment bay turnover is projected to stall as incoming arrivals enter the department.",
       "staff_review_guidance": "Command staff should review inpatient transfer holding times, bed cleaning turnover velocity, and discharge lounge availability.",
       "disclaimer": "Non-causal model attribution: Feature attributions indicate statistical associations in department telemetry and do not imply direct clinical causality."
     },
-    "priority_score": 45.0,
+    "priority_score": 93.0,
     "model_confidence": 1.0,
     "issue_trend": "STABLE",
     "escalation_detected": false,
@@ -63,87 +167,10 @@
     "historical_occurrence_count": 2,
     "audit_history": [
       {
-        "timestamp": "2026-10-14T18:52:07.234503+00:00",
+        "timestamp": "2026-12-07T07:43:38.494087+00:00",
         "event": "ACTION_DETECTED",
         "priority": "CRITICAL",
-        "details": "Issue detected with CRITICAL priority by Supervised XGBoost Classifier & LSTM Forecast"
-      },
-      {
-        "timestamp": "2026-10-09T14:00:00Z",
-        "event": "ACTION_ACKNOWLEDGED",
-        "response_option": "Action Planned",
-        "notes": "Testing operational acknowledgement workflow",
-        "acknowledged_by": null,
-        "previous_status": "NEW"
-      },
-      {
-        "timestamp": "2026-10-14T18:52:07.237498+00:00",
-        "event": "ACTION_RESOLVED",
-        "resolution_notes": "Marked resolved by command staff.",
-        "resolved_by": null,
-        "previous_status": "MONITORING"
-      }
-    ],
-    "condition_changed_since_ack": false,
-    "condition_change_summary": null,
-    "resolved_at": "2026-10-14T18:52:07.237498+00:00",
-    "resolution_notes": "Marked resolved by command staff.",
-    "resolved_by": null,
-    "acknowledged_by": null
-  },
-  {
-    "id": "rec-surge-mitigation",
-    "category": "ARRIVAL PRESSURE",
-    "title": "Activate Emergency Arrival Surge Protocol & Notify EMS",
-    "recommendation": "Activate Emergency Department Internal Surge Plan (Level 1) and notify the administrative nursing supervisor.",
-    "priority": "CRITICAL",
-    "created_at": "2026-10-14T18:52:07.234503+00:00",
-    "due_time": "07:02 PM",
-    "status": "NEW",
-    "response_option": null,
-    "notes": null,
-    "acknowledged_at": null,
-    "contributing_factors": [
-      "Arrival Rate Velocity (+35%)",
-      "DBSCAN Anomaly Detector (+100%)"
-    ],
-    "source_prediction": "Unsupervised DBSCAN Anomaly Engine",
-    "urgency": "IMMEDIATE",
-    "reason": "Arrival rate spike (35 pts/hr) deviating from statistical baseline.",
-    "explanation_detail": {
-      "detection_rationale": "Arrival surge was detected because arrival velocity (35 pts/hr) indicates an acute volume influx.",
-      "contributing_factors": [
-        {
-          "name": "Arrival Rate Velocity",
-          "impact": "increases_pressure",
-          "contribution_score": 35.0,
-          "detail": "35 arrivals per hour"
-        },
-        {
-          "name": "DBSCAN Anomaly Detector",
-          "impact": "increases_pressure",
-          "contribution_score": 100.0,
-          "detail": "ANOMALOUS SURGE DETECTED"
-        }
-      ],
-      "strongest_influencer": "Statistical evaluation of arrival rate velocity over rolling shift baseline.",
-      "triggering_prediction": "DBSCAN Anomaly Engine status 'ANOMALOUS SURGE DETECTED' with deviation +94%.",
-      "expected_operational_condition": "Rapid influx of unannounced patients is expected to increase waiting queue pressure over the next hour.",
-      "staff_review_guidance": "Staff should review EMS ambulance diversion status, intake hallway registration readiness, and rapid triage staging.",
-      "disclaimer": "Non-causal model attribution: Feature attributions indicate statistical associations in department telemetry and do not imply direct clinical causality."
-    },
-    "priority_score": 89.0,
-    "model_confidence": null,
-    "issue_trend": "STABLE",
-    "escalation_detected": false,
-    "requires_human_confirmation_to_resolve": true,
-    "historical_occurrence_count": 2,
-    "audit_history": [
-      {
-        "timestamp": "2026-10-14T18:52:07.234503+00:00",
-        "event": "ACTION_DETECTED",
-        "priority": "CRITICAL",
-        "details": "Issue detected with CRITICAL priority by Unsupervised DBSCAN Anomaly Engine"
+        "details": "Issue detected with CRITICAL priority by Department Bed Telemetry"
       }
     ],
     "condition_changed_since_ack": false,
@@ -159,8 +186,8 @@
     "title": "Deploy Auxiliary Triage Screening & Open Fast-Track Bay",
     "recommendation": "Deploy auxiliary triage intake nurse to conduct secondary screening and rapid vital sign re-checks.",
     "priority": "CRITICAL",
-    "created_at": "2026-10-14T18:52:07.234503+00:00",
-    "due_time": "07:07 PM",
+    "created_at": "2026-12-07T07:43:38.494087+00:00",
+    "due_time": "07:58 AM",
     "status": "NEW",
     "response_option": null,
     "notes": null,
@@ -170,6 +197,12 @@
       "Patients Per Staff (+18%)",
       "Arrival Rate (+5%)",
       "Patients Per Bed (+1%)"
+    ],
+    "contributing_signals": [
+      "ml_wait_time_regressor",
+      "telemetry_patients_waiting",
+      "telemetry_waiting_time_minutes",
+      "telemetry_wait_trend"
     ],
     "source_prediction": "Supervised XGBoost Regressor (Waiting Time)",
     "urgency": "IMMEDIATE",
@@ -216,7 +249,7 @@
     "historical_occurrence_count": 2,
     "audit_history": [
       {
-        "timestamp": "2026-10-14T18:52:07.234503+00:00",
+        "timestamp": "2026-12-07T07:43:38.494087+00:00",
         "event": "ACTION_DETECTED",
         "priority": "CRITICAL",
         "details": "Issue detected with CRITICAL priority by Supervised XGBoost Regressor (Waiting Time)"
@@ -235,8 +268,8 @@
     "title": "Request Float Pool Coverage & Adjust Provider Shift Assignment",
     "recommendation": "Request float pool nursing assistance (+10 RNs recommended to reach target ratio of 4.5 active pts/RN).",
     "priority": "CRITICAL",
-    "created_at": "2026-10-14T18:52:07.234503+00:00",
-    "due_time": "07:22 PM",
+    "created_at": "2026-12-07T07:43:38.494087+00:00",
+    "due_time": "08:13 AM",
     "status": "NEW",
     "response_option": null,
     "notes": null,
@@ -245,6 +278,13 @@
       "Doctor Load Ratio (+12%)",
       "Nurse Load Ratio (+13%)",
       "Active Staff Count (+8%)"
+    ],
+    "contributing_signals": [
+      "ml_wait_time_regressor",
+      "telemetry_available_doctors",
+      "telemetry_available_nurses",
+      "telemetry_doctor_load_ratio",
+      "telemetry_nurse_load_ratio"
     ],
     "source_prediction": "Department Workload Ratio Analysis",
     "urgency": "WITHIN 30 MIN",
@@ -285,7 +325,7 @@
     "historical_occurrence_count": 2,
     "audit_history": [
       {
-        "timestamp": "2026-10-14T18:52:07.234503+00:00",
+        "timestamp": "2026-12-07T07:43:38.494087+00:00",
         "event": "ACTION_DETECTED",
         "priority": "CRITICAL",
         "details": "Issue detected with CRITICAL priority by Department Workload Ratio Analysis"
@@ -299,47 +339,44 @@
     "acknowledged_by": null
   },
   {
-    "id": "rec-forecast-staging",
+    "id": "rec-data-verification",
     "category": "FLOW",
-    "title": "Pre-Stage Treatment Bays & Restock Triage Supplies Ahead of Peak",
-    "recommendation": "Pre-stage treatment bays and restock triage intake supply carts ahead of projected peak at 7:00 PM.",
+    "title": "Cross-Reference Operational Telemetry with Manual Census Log",
+    "recommendation": "Cross-reference department telemetry with manual ADT intake logs to verify sensor accuracy.",
     "priority": "MODERATE",
-    "created_at": "2026-10-14T18:52:07.234503+00:00",
-    "due_time": "07:37 PM",
+    "created_at": "2026-12-07T07:43:38.494087+00:00",
+    "due_time": "08:43 AM",
     "status": "NEW",
     "response_option": null,
     "notes": null,
     "acknowledged_at": null,
     "contributing_factors": [
-      "2-Layer Keras LSTM Network (+33%)",
-      "Forecasted Peak Hour (+32%)"
+      "Telemetry Feed / Engine Health (+50%)"
     ],
-    "source_prediction": "2-Layer Keras LSTM Neural Network",
+    "contributing_signals": [
+      "telemetry_ml_engine_status",
+      "telemetry_degraded_mode"
+    ],
+    "source_prediction": "ERFlow System Reliability & Model Health Monitor",
     "urgency": "WITHIN 1 HOUR",
-    "reason": "Proactive supply and space staging is projected to reduce bottleneck delays when the forecasted arrival peak occurs.",
+    "reason": "Preventing automated recommendations from relying on unverified divergent signals or degraded ML fallbacks.",
     "explanation_detail": {
-      "detection_rationale": "Upcoming demand surge was detected by the 2-Layer LSTM model predicting 33 arrivals over the next 3 hours.",
+      "detection_rationale": "Telemetry divergence or model degraded status requires administrative physical verification.",
       "contributing_factors": [
         {
-          "name": "2-Layer Keras LSTM Network",
-          "impact": "increases_pressure",
-          "contribution_score": 33.0,
-          "detail": "33 arrivals projected in next 3-hour window"
-        },
-        {
-          "name": "Forecasted Peak Hour",
-          "impact": "increases_pressure",
-          "contribution_score": 32.0,
-          "detail": "Peak arrival rate of 32 pts/hr expected at 7:00 PM"
+          "name": "Telemetry Feed / Engine Health",
+          "impact": "neutral",
+          "contribution_score": 50.0,
+          "detail": "Engine status: {'forecast': 'unavailable', 'waiting_time': 'success', 'crowding_risk': 'success', 'flow_pattern': 'success', 'surge_detection': 'success'}"
         }
       ],
-      "strongest_influencer": "LSTM neural network sequence analysis indicates a peak arrival rate of 32 pts/hr at 7:00 PM.",
-      "triggering_prediction": "2-Layer Keras LSTM Neural Network 3-hour forecast (33 arrivals, trend: Increasing).",
-      "expected_operational_condition": "Arrival velocity is projected to increase around 7:00 PM, creating localized intake pressure.",
-      "staff_review_guidance": "Staff should review supply cart stocking, trauma bay readiness, and upcoming shift handoff preparations.",
+      "strongest_influencer": "Model status reporting degraded state or telemetry divergence.",
+      "triggering_prediction": "Engine status map: {'forecast': 'unavailable', 'waiting_time': 'success', 'crowding_risk': 'success', 'flow_pattern': 'success', 'surge_detection': 'success'}",
+      "expected_operational_condition": "Operations should rely on manual logging until data consistency is confirmed.",
+      "staff_review_guidance": "Verify manual intake clipboard count against electronic board count.",
       "disclaimer": "Non-causal model attribution: Feature attributions indicate statistical associations in department telemetry and do not imply direct clinical causality."
     },
-    "priority_score": 52.0,
+    "priority_score": 44.0,
     "model_confidence": null,
     "issue_trend": "STABLE",
     "escalation_detected": false,
@@ -347,10 +384,10 @@
     "historical_occurrence_count": 1,
     "audit_history": [
       {
-        "timestamp": "2026-10-14T18:52:07.234503+00:00",
+        "timestamp": "2026-12-07T07:43:38.494087+00:00",
         "event": "ACTION_DETECTED",
         "priority": "MODERATE",
-        "details": "Issue detected with MODERATE priority by 2-Layer Keras LSTM Neural Network"
+        "details": "Issue detected with MODERATE priority by ERFlow System Reliability & Model Health Monitor"
       }
     ],
     "condition_changed_since_ack": false,

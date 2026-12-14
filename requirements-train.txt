@@ -1,0 +1,6 @@
+# ERFlow ML Training & Offline Model Evaluation Dependencies
+# Includes production ML inference stack plus Keras/TensorFlow training libraries.
+
+-r backend/requirements.txt
+tensorflow==2.21.0
+keras==3.15.0

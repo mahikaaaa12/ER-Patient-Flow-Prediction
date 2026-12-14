@@ -101,7 +101,7 @@ class ResponseGenerator:
         if intent_enum == Intent.MODEL_INFO:
             return (
                 "🤖 **Model Information**: The system utilizes predictive machine learning models (XGBoost Regressor & Classifier, "
-                "Operational Surge & Anomaly Detector, K-Means + PCA Clustering, and 2-Layer LSTM Neural Network) trained on historical ER "
+                "Operational Surge & Anomaly Detector, K-Means + PCA Clustering, and Statistical Direct Ridge Forecaster) trained on historical ER "
                 "admission records, seasonal trends, day-of-week patterns, and triage acuity data."
             )
 
@@ -125,6 +125,26 @@ class ResponseGenerator:
         # 2. MODEL UNAVAILABLE & MOCK MODE CHECKS
         # ==========================================================
         if prediction_result is None or not prediction_result.is_available or prediction_result.payload is None:
+            meta = (prediction_result.metadata or {}) if prediction_result else {}
+            err_code = str(meta.get("error_code") or "").upper()
+            err_msg = (prediction_result.error_message or "") if prediction_result else ""
+
+            if err_code == "BACKEND_TIMEOUT":
+                return (
+                    "The prediction is currently unavailable because the ML backend request timed out. "
+                    "Please try again shortly."
+                )
+            if err_code in ("MISSING_HISTORY", "INSUFFICIENT_HISTORY", "OUT_OF_ORDER_TIMESTAMPS", "HISTORY_GAP"):
+                return (
+                    "The arrival forecast is currently unavailable in REAL mode because the required "
+                    "168-hour hospital historical arrival sequence has not been supplied or is invalid."
+                )
+            if meta.get("validation_failed") and err_msg:
+                return f"The prediction is currently unavailable due to invalid operational parameters: {err_msg}"
+            if err_code in ("BACKEND_UNAVAILABLE", "BACKEND_INVALID_RESPONSE"):
+                return (
+                    "The prediction is currently unavailable because the ML inference backend could not be reached."
+                )
             return self.UNAVAILABLE_MESSAGE
 
         if prediction_result.is_mock:
@@ -136,6 +156,15 @@ class ResponseGenerator:
 
         payload = prediction_result.payload
         conf_str = self._get_confidence_str(prediction_result, payload)
+        is_stale = bool(
+            payload.get("is_stale")
+            or (prediction_result.metadata or {}).get("is_stale")
+        )
+        stale_prefix = (
+            "⚠️ **[Stale Prediction Notice]** This prediction timestamp exceeds the configured freshness threshold.\n\n"
+            if is_stale
+            else ""
+        )
 
         # ==========================================================
         # 3. GROUNDED ML PREDICTION RESPONSES
@@ -146,7 +175,7 @@ class ResponseGenerator:
             volume = payload.get("predicted_volume")
             time_window = payload.get("time_window", "the requested period")
             if volume is not None:
-                return f"The model forecasts approximately **{volume}** patient arrivals for **{time_window}**{conf_str}."
+                return f"{stale_prefix}The model forecasts approximately **{volume}** patient arrivals for **{time_window}**{conf_str}."
             return self.UNAVAILABLE_MESSAGE
 
         # B. WAITING TIME PREDICTION
@@ -174,7 +203,7 @@ class ResponseGenerator:
                 explanation_str = f" The strongest contributing factors are {', '.join(factors[:2])}, and {factors[2]}." if len(factors) >= 3 else f" The strongest contributing factors are {', '.join(factors)}."
 
             if wait_min is not None:
-                return f"The waiting-time model estimates approximately **{wait_min} minutes** for **{triage}** triage{conf_str}.{explanation_str}"
+                return f"{stale_prefix}The waiting-time model estimates approximately **{wait_min} minutes** for **{triage}** triage{conf_str}.{explanation_str}"
             return self.UNAVAILABLE_MESSAGE
 
         # C. CROWDING PREDICTION
@@ -194,18 +223,27 @@ class ResponseGenerator:
                 factors = [f["feature"] for f in explanation["top_factors"][:3]]
                 explanation_str = f" The primary drivers behind this prediction are {', '.join(factors[:2])}, and {factors[2]}." if len(factors) >= 3 else f" The primary drivers behind this prediction are {', '.join(factors)}."
             if level is not None:
-                return f"The crowding model predicts **{level}** risk{conf_str}.{explanation_str}"
+                return f"{stale_prefix}The crowding model predicts **{level}** risk{conf_str}.{explanation_str}"
             return self.UNAVAILABLE_MESSAGE
 
         # D. HIGH DEMAND PERIOD PREDICTION
         elif intent_enum == Intent.HIGH_DEMAND_PERIOD:
-            is_surge = payload.get("is_high_demand_expected")
+            is_surge = payload.get("is_surge", payload.get("is_high_demand_expected"))
+            alert_state = payload.get("alert_state")
             status = payload.get("status")
             severity = payload.get("severity") or payload.get("risk_level", "Normal")
+            signals = payload.get("triggered_signals") or []
+            z_val = payload.get("arrival_z_score")
+            z_note = f", arrival Z={z_val:+.2f}" if isinstance(z_val, (int, float)) else ""
+            sig_note = f" Triggered signals: {', '.join(signals)}." if signals else ""
             if is_surge is True:
-                return f"High Demand Alert: The high-demand model predicts **{status or 'ANOMALOUS SURGE DETECTED'}** ({severity} demand risk){conf_str}."
+                if alert_state is None and z_val is None:
+                    return f"{stale_prefix}High Demand Alert: The high-demand model predicts **{status or 'ANOMALOUS SURGE DETECTED'}** ({severity} demand risk){conf_str}.{sig_note}"
+                return f"{stale_prefix}High Demand Alert: The surge detector reports **{status or 'ANOMALOUS SURGE DETECTED'}** [state: {alert_state or 'SURGE_DETECTED'}, {severity} risk{z_note}]{conf_str}.{sig_note}"
             elif is_surge is False:
-                return f"The high-demand model predicts **{status or 'NORMAL OPERATIONAL LOAD'}**{conf_str}."
+                if alert_state in ("ELEVATED_RISK", "RECOVERY"):
+                    return f"{stale_prefix}The surge detector reports **{status or alert_state}** [state: {alert_state}, {severity} pressure{z_note}]{conf_str}.{sig_note}"
+                return f"{stale_prefix}The high-demand model predicts **{status or 'NORMAL OPERATIONAL LOAD'}**{z_note}{conf_str}."
             return self.UNAVAILABLE_MESSAGE
 
         # E. FLOW PATTERN PREDICTION
@@ -214,7 +252,14 @@ class ResponseGenerator:
             cid = payload.get("cluster_id")
             if pname is not None or cid is not None:
                 name_str = pname or f"Cluster #{cid}"
-                return f"The flow-pattern clustering model categorizes the current state as **{name_str}** (Cluster #{cid}){conf_str}."
+                sim = payload.get("similarity_score")
+                dist = payload.get("centroid_distance")
+                sim_note = (
+                    f" (similarity index: {sim}, centroid distance: {dist}, non-probabilistic)"
+                    if sim is not None and dist is not None
+                    else conf_str
+                )
+                return f"{stale_prefix}The flow-pattern clustering model categorizes the current state as **{name_str}** (Cluster #{cid}){sim_note}."
             return self.UNAVAILABLE_MESSAGE
 
         # F. GENERAL ER STATUS PREDICTION
@@ -247,9 +292,12 @@ class ResponseGenerator:
                     has_data = True
 
             if "surge_detection" in payload and isinstance(payload["surge_detection"], dict):
-                s_val = payload["surge_detection"].get("status")
+                sd = payload["surge_detection"]
+                s_val = sd.get("status")
+                st_val = sd.get("alert_state")
                 if s_val is not None:
-                    lines.append(f"- **Surge Detector**: {s_val}")
+                    state_suffix = f" ({st_val})" if st_val else ""
+                    lines.append(f"- **Surge Detector**: {s_val}{state_suffix}")
                     has_data = True
 
             if has_data:

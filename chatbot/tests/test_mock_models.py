@@ -1,4 +1,6 @@
+import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import attach_chatbot_auth
 from main import app
 from app.chatbot.chatbot_service import ChatbotService
 from app.ml_service.mock_models import (
@@ -19,6 +21,11 @@ from app.schemas.prediction_schema import (
 )
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_chatbot_auth(client)
 
 
 # ==========================================================

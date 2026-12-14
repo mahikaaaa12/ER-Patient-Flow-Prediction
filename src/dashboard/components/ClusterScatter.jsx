@@ -24,9 +24,9 @@ export default function ClusterScatter({
   };
 
   return (
-    <div>
-      <div style={{ height }} className="relative w-full">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden="true">
+    <div className="w-full min-w-0">
+      <div style={{ height }} className="relative w-full overflow-hidden rounded-sm">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full" aria-hidden="true">
           {[0.25, 0.5, 0.75].map((g) => (
             <g key={g}>
               <line x1="0" x2="100" y1={100 * g} y2={100 * g} stroke="var(--color-border)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" />

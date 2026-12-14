@@ -175,10 +175,11 @@ def test_rule_staffing_ratio_saturation(base_state, normal_overview):
 
 
 def test_rule_surge_anomalous_influx(base_state, normal_overview):
-    """DBSCAN surge detection triggers RULE_SURGE_ANOMALOUS_INFLUX."""
+    """Hybrid surge detection triggers RULE_SURGE_ANOMALOUS_INFLUX with signal attribution."""
     normal_overview.surge_detection.is_surge = True
     normal_overview.surge_detection.status = "ANOMALOUS SURGE DETECTED"
     normal_overview.surge_detection.deviation_percent = "+68%"
+    normal_overview.surge_detection.triggered_signals = ["statistical_anomaly"]
     state = base_state.model_copy(update={"arrival_rate": 42.0})
 
     engine = EDRecommendationEngine()
@@ -191,6 +192,9 @@ def test_rule_surge_anomalous_influx(base_state, normal_overview):
     assert rec.urgency == "IMMEDIATE"
     assert rec.due_in_minutes <= 15
     assert rec.requires_human_review is True
+    assert rec.source_prediction == "Hybrid K-Means and Statistical Surge Detector"
+    assert "statistical_anomaly" in rec.contributing_signals
+    assert "dbscan" not in (rec.rule_explanation or "").lower()
 
 
 def test_rule_persistent_crowding_stagnation(base_state, normal_overview):

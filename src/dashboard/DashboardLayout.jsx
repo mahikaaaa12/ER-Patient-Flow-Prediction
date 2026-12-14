@@ -2,15 +2,23 @@ import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { DesktopSidebar, MobileSidebar } from "./Sidebar";
 import Header from "./Header";
+import {
+  DemoModeConfirmModal,
+  GlobalOperatingModeBanner,
+} from "./components/OperatingModeIndicator";
 
 const PAGE_META = {
   "/dashboard": {
     title: "Overview",
     subtitle: "Live snapshot of current ER demand and operational risk",
   },
+  "/dashboard/orchestrator": {
+    title: "Operations Command Center",
+    subtitle: "Prioritized interventions and persistent operational action queue",
+  },
   "/dashboard/forecast": {
     title: "Patient Forecast",
-    subtitle: "Predicted patient arrivals across the next 24 hours",
+    subtitle: "Predicted patient arrivals and calibrated intervals across horizons",
   },
   "/dashboard/waiting-time": {
     title: "Waiting Time",
@@ -18,7 +26,7 @@ const PAGE_META = {
   },
   "/dashboard/crowding-risk": {
     title: "Crowding Risk",
-    subtitle: "Real-time crowding score and contributing factors",
+    subtitle: "Department crowding risk score and contributing factors",
   },
   "/dashboard/flow-patterns": {
     title: "Flow Patterns",
@@ -26,11 +34,31 @@ const PAGE_META = {
   },
   "/dashboard/surge-detection": {
     title: "Surge Detection",
-    subtitle: "Anomaly detection for unexpected patient volume",
+    subtitle: "Multi-signal surge monitoring for unexpected patient volume",
+  },
+  "/dashboard/scenario-simulator": {
+    title: "Scenario Simulator",
+    subtitle: "Isolated what-if stress testing without mutating live operational state",
+  },
+  "/dashboard/monitoring": {
+    title: "Model Monitoring",
+    subtitle: "Inference telemetry, latency performance, and input drift diagnostics",
+  },
+  "/dashboard/reports": {
+    title: "Operations Reports",
+    subtitle: "Exportable operational summaries and risk assessments",
   },
   "/dashboard/ai-assistant": {
     title: "Operations Assistant",
-    subtitle: "Operational questions, waiting times, crowding risk, and ER triage guidance",
+    subtitle: "Operational questions, predictions, and ER triage guidance",
+  },
+  "/dashboard/users": {
+    title: "User Management",
+    subtitle: "Approve registrations, assign clinical roles, and manage hospital user access",
+  },
+  "/dashboard/admin": {
+    title: "Facility & Access Governance",
+    subtitle: "Role assignments, facility capacity configuration, and audit events",
   },
 };
 
@@ -49,17 +77,22 @@ export default function DashboardLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
           title={meta.title}
-          subtitle={meta.subtitle}
+          mobileMenuOpen={mobileOpen}
           onOpenMobileSidebar={() => setMobileOpen(true)}
           onToggleDesktopSidebar={() => setCollapsed((v) => !v)}
           sidebarCollapsed={collapsed}
         />
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-          <div className="mx-auto w-full max-w-[1400px]">
-            <Outlet />
+          <div className="dashboard-content mx-auto w-full max-w-[1400px]">
+            <GlobalOperatingModeBanner />
+            <div className="dashboard-page">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>
+
+      <DemoModeConfirmModal />
     </div>
   );
 }

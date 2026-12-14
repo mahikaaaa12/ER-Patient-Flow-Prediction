@@ -195,14 +195,14 @@ describe("ERFlow Operational Report Presentation Suite", () => {
 
   // Test Case 5: Surge detection
   describe("5. Surge Detection Report", () => {
-    it("formats DBSCAN anomaly detection alert with urgency actions", () => {
+    it("formats hybrid surge anomaly detection alert with urgency actions", () => {
       const mockPayload = {
         is_high_demand_expected: true,
         status: "ANOMALOUS SURGE DETECTED",
         severity: "High",
         risk_level: "High",
         window: "next 3 hours",
-        adapter: "Operational Surge & Anomaly Detector",
+        adapter: "Hybrid K-Means and Statistical Surge Detector",
       };
 
       const report = parseOperationalReport({
@@ -213,6 +213,8 @@ describe("ERFlow Operational Report Presentation Suite", () => {
       });
 
       assert.equal(report.category, "SURGE DETECTION");
+      assert.equal(report.forecast.model, "Hybrid K-Means and Statistical Surge Detector");
+      assert.ok(!JSON.stringify(report).toLowerCase().includes("dbscan"));
       assert.equal(report.tone, "red");
       assert.equal(report.statusBadge.label, "ANOMALOUS SURGE DETECTED");
       assert.ok(report.summary.headline.includes("ANOMALOUS SURGE DETECTED"));

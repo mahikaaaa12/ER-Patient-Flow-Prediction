@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import attach_chatbot_auth
 from main import app
 from app.chatbot.chatbot_service import ChatbotService
 from app.chatbot.conversation_manager import ConversationManager
@@ -23,6 +24,11 @@ from app.schemas.prediction_schema import (
 )
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_chatbot_auth(client)
 
 
 # Mock Model implementations for flow testing
@@ -259,3 +265,33 @@ def test_context_retention_and_follow_up_query():
     assert res2.data is not None
     assert res2.data["predicted_volume"] == 38
     assert "evening" in res2.response.lower()
+
+
+def test_chatbot_response_echoes_authoritative_mode():
+    registry = ModelRegistry()
+    registry.register_model("patient_volume_model", MockVolumeModel())
+
+    service = ChatbotService()
+    service.pred_service = PredictionService(registry=registry)
+
+    real_resp = service.process_message(
+        ChatRequest(
+            message="What is the expected patient volume?",
+            session_id="mode-echo-real",
+            context={"mode": "real"},
+        )
+    )
+    assert real_resp.mode == "REAL"
+    assert isinstance(real_resp.data, dict)
+    assert real_resp.data.get("operating_mode") == "REAL"
+
+    demo_resp = service.process_message(
+        ChatRequest(
+            message="What is the expected patient volume?",
+            session_id="mode-echo-demo",
+            context={"mode": "demo"},
+        )
+    )
+    assert demo_resp.mode == "DEMO"
+    assert isinstance(demo_resp.data, dict)
+    assert demo_resp.data.get("operating_mode") == "DEMO"

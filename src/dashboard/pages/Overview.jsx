@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Bot,
   CheckCircle2,
+  ChevronDown,
   Clock,
   HelpCircle,
   Info,
@@ -13,6 +14,7 @@ import {
   Percent,
   RefreshCw,
   ShieldAlert,
+  Sliders,
   Sparkles,
   TrendingUp,
   Users,
@@ -20,11 +22,21 @@ import {
 } from "lucide-react";
 import TrendChart from "../components/TrendChart";
 import StatusBadge from "../components/StatusBadge";
-import ModelBadge from "../components/ModelBadge";
 import PatientFlowJourney from "../components/PatientFlowJourney";
 import EROperationsControlPanel from "../components/EROperationsControlPanel";
 import OperationalStatusBanner from "../components/OperationalStatusBanner";
+import PredictionMetadata from "../components/PredictionMetadata";
+import ModelStatusCard from "../components/ModelStatusCard";
+import ModelInfoPanel from "../components/ModelInfoPanel";
+import DataQualitySummary from "../components/DataQualitySummary";
+import { OperatingModePill } from "../components/OperatingModeIndicator";
+import { LoadingState, UnavailableState } from "../components/OperationalStates";
+import { assessOverviewDataQuality } from "../utils/dataQuality";
+import { hasFiniteNumber, isEngineFallbackOrFailed } from "../utils/uiStates";
+import { resolvePredictionServicesSummary } from "../utils/serviceHealth";
+import { extractVerifiedAttributions } from "../utils/predictionExplanations";
 import { useMode } from "../../context/ModeContext";
+import { useModelMetadata } from "../../context/ModelMetadataContext";
 import { useERContext } from "../../context/ERContext";
 import { ARRIVAL_FORECAST_SERIES as MOCK_SERIES } from "../mockData";
 
@@ -91,15 +103,30 @@ function getOperationalAlerts(data, operationalState, currentTime) {
 }
 
 export default function Overview() {
-  const { isRealMode, isDemoMode } = useMode();
+  const { mode, isRealMode, isDemoMode } = useMode();
+  const {
+    health,
+    loading: healthLoading,
+    error: healthError,
+    manifestVerified,
+    chatbotHealth,
+    chatbotError,
+    getModelInfo,
+  } = useModelMetadata();
   const {
     predictions: data,
+    predictionMeta,
     loading,
     error,
     lastUpdated,
+    lastRefreshedAt,
+    isCachedResponse,
+    cachedDisplayedAt,
     modelStatus,
     hasRunPredictions,
+    isStaleOnError,
     updatePredictions,
+    retryPredictions,
     operationalState,
   } = useERContext();
   const [activeModal, setActiveModal] = useState(null); // 'waiting_time' | 'crowding_risk' | null
@@ -110,41 +137,47 @@ export default function Overview() {
     return () => clearInterval(timer);
   }, []);
 
-  const formattedDateStr = currentTime.toLocaleDateString("en-US", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-  });
-  const formattedTimeStr = currentTime.toLocaleTimeString("en-US", {
+  const formattedRefreshTime = lastRefreshedAt
+    ? new Date(lastRefreshedAt).toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
-  });
-  const formattedFullTimeStr = currentTime.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+      })
+    : null;
 
-  const forecastSeries = isRealMode ? data?.forecast?.series || null : MOCK_SERIES;
+  const isForecastAvailable = !isRealMode || (data?.forecast?.is_available !== false && Array.isArray(data?.forecast?.series) && data.forecast.series.length > 0);
+  const forecastSeries = isRealMode ? (isForecastAvailable ? data.forecast.series : null) : MOCK_SERIES;
+  const forecastUnavailableReason = isRealMode && data?.forecast?.is_available === false
+    ? (data.forecast.error || "Insufficient hospital arrival history: 168 consecutive hourly observations required.")
+    : "Patient arrival forecast series unavailable";
   const operationalAlerts = getOperationalAlerts(data, operationalState, currentTime);
 
-  // Status indicators for predictions
-  const isServicesOnline = !isRealMode || (isRealMode && !error);
+  // Status indicators must come from authoritative mode + backend evaluation metadata, not mere lack of error
+  const primaryWaitingModelInfo = getModelInfo("waiting_time_model", {
+    predictionPayload: data?.waiting_time || null,
+    predictionMeta,
+  });
+  const overviewDataQuality = assessOverviewDataQuality({
+    operationalState,
+    predictions: data,
+    error,
+    isDemoMode,
+  });
+
+  const serviceSummary = resolvePredictionServicesSummary({
+    isRealMode,
+    health,
+    healthLoading,
+    healthError,
+    manifestVerified,
+    modelStatus,
+    overviewPayload: data,
+    predictionsError: error,
+    chatbotHealth,
+    chatbotError,
+  });
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Demo Mode Notice */}
-      {isDemoMode && (
-        <div className="flex items-center justify-between rounded-lg border border-amber/40 bg-amber-tint px-4 py-3 text-[13px] text-amber-dark">
-          <div className="flex items-center gap-2 font-medium">
-            <span className="rounded bg-amber px-2 py-0.5 text-[11px] font-bold text-white uppercase">
-              DEMO MODE / SIMULATED TELEMETRY
-            </span>
-            <span>Displaying synthetic operational metrics. Switch to REAL ML MODE in the header for live backend model predictions.</span>
-          </div>
-        </div>
-      )}
-
       {/* Real Mode Operational Status Banner */}
       {isRealMode && (
         <OperationalStatusBanner
@@ -153,151 +186,129 @@ export default function Overview() {
           lastUpdated={lastUpdated}
           modelStatus={modelStatus}
           hasRunPredictions={hasRunPredictions}
-          onRetry={() => updatePredictions()}
+          isStaleOnError={isStaleOnError}
+          onRetry={retryPredictions}
         />
       )}
 
       {/* 1. PAGE HEADER */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4">
+      <div className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-navy sm:text-3xl">
             Emergency Department
           </h1>
-          <p className="text-[14px] font-semibold text-navy-soft">
-            Operational Overview
+          <p className="mt-1 text-[13px] text-navy-muted">
+            Live snapshot of emergency department demand and operational risk.
           </p>
-          <p className="mt-1 font-mono text-[12.5px] text-navy-muted">
-            {formattedDateStr} · {formattedTimeStr}
-          </p>
-        </div>
-
-        <div className="flex flex-col items-start sm:items-end gap-2">
-          <div className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${isServicesOnline ? "bg-green" : "bg-red animate-pulse"}`} />
-            <span className="text-[13px] font-semibold text-navy">
-              {isServicesOnline ? "● Prediction services operational" : "● Prediction service offline"}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              to="/dashboard/ai-assistant"
-              className="inline-flex items-center gap-1.5 rounded-md bg-blue px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-blue-dark transition-colors"
-            >
-              <Bot className="h-3.5 w-3.5" /> Ask ERFlow
-            </Link>
-            <ModelBadge model="Command Center v2.0" />
+          <div className="mt-2">
+            <OperatingModePill
+              mode={mode}
+              responseMode={data?.mode || predictionMeta?.mode || null}
+              showPathway={false}
+            />
           </div>
         </div>
+        <Link
+          to="/dashboard/ai-assistant"
+          className="inline-flex min-h-10 items-center justify-center gap-1.5 self-start rounded-md bg-blue px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-dark sm:self-auto"
+        >
+          <Bot className="h-3.5 w-3.5" /> Ask ERFlow
+        </Link>
       </div>
 
+      <PredictionMetadata
+        source={
+          data
+            ? data?.forecast?.model_name && data?.waiting_time?.model_name
+              ? `${data.forecast.model_name} + ${data.waiting_time.model_name}`
+              : data?.waiting_time?.model_name || data?.forecast?.model_name || null
+            : null
+        }
+        version={isRealMode ? data?.model_versions?.waiting_time || data?.waiting_time?.model_version : "demo-1.0.0"}
+        validationStatus={isRealMode ? data?.validation_statuses?.waiting_time : null}
+        mode={mode}
+        responseMode={data?.mode || predictionMeta?.mode || null}
+        generatedAt={data?.generated_at ?? (isRealMode ? null : predictionMeta?.generated_at)}
+        observationTimestamp={data?.observation_timestamp || data?.forecast?.observation_timestamp || null}
+        forecastTargetTimestamp={data?.forecast_target_timestamp || data?.forecast?.forecast_target_timestamp || null}
+        lastRefreshedAt={lastRefreshedAt}
+        isCached={isCachedResponse}
+        cachedDisplayedAt={cachedDisplayedAt}
+        freshnessThresholds={data?.freshness_thresholds}
+        dataSourceLabel={data?.forecast?.forecast_source || null}
+      />
+
+      <ModelInfoPanel
+        modelKey="waiting_time_model"
+        predictionPayload={data?.waiting_time || null}
+        predictionMeta={predictionMeta}
+      />
+
+      <DataQualitySummary summary={overviewDataQuality} />
+
       {/* 2. CURRENT OPERATIONS */}
-      <div className="rounded-lg border border-border bg-surface p-4 sm:p-5 shadow-soft">
-        <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
-          <h2 className="text-[13px] font-bold uppercase tracking-wider text-navy">
-            Current Operations
-          </h2>
-          <span className="text-[11.5px] font-mono text-navy-soft">
-            Live Telemetry Feed
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="dashboard-section-title">Current operations</h2>
+          <span className="rounded-full bg-bg px-2.5 py-1 text-[11px] font-medium text-navy-soft">
+            {isDemoMode ? "Demo inputs" : "Current inputs"}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 lg:grid-cols-5 rounded-md overflow-hidden border border-border">
-          {/* Occupancy */}
-          <div className="bg-bg p-4 flex flex-col justify-between">
-            <span className="text-[12px] font-semibold text-navy-soft">Occupancy</span>
-            <div className="mt-2">
-              <span className="font-mono text-2xl sm:text-3xl font-bold text-navy">
-                {operationalState.occupancy_percent}%
-              </span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-navy-muted">
-              <span>Unit: % capacity</span>
-              <span className="font-medium text-blue">+6% vs base</span>
-            </div>
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface sm:grid-cols-4">
+          <div className="border-b border-r border-border p-3.5 sm:border-b-0 sm:p-4">
+            <p className="text-[11px] font-medium text-navy-soft">Occupancy</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-navy">{operationalState.occupancy_percent}<span className="ml-0.5 text-sm font-medium text-navy-soft">%</span></p>
           </div>
-
-          {/* Patients Waiting */}
-          <div className="bg-bg p-4 flex flex-col justify-between">
-            <span className="text-[12px] font-semibold text-navy-soft">Patients Waiting</span>
-            <div className="mt-2">
-              <span className="font-mono text-2xl sm:text-3xl font-bold text-navy">
-                {operationalState.patients_waiting}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-navy-muted">
-              <span>Unit: Patients</span>
-              <span className="font-medium text-teal">Queue active</span>
-            </div>
+          <div className="border-b border-border p-3.5 sm:border-b-0 sm:border-r sm:p-4">
+            <p className="text-[11px] font-medium text-navy-soft">Waiting queue</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-navy">{operationalState.patients_waiting}<span className="ml-1 text-xs font-medium text-navy-soft">patients</span></p>
           </div>
-
-          {/* Available Beds */}
-          <div className="bg-bg p-4 flex flex-col justify-between">
-            <span className="text-[12px] font-semibold text-navy-soft">Available Beds</span>
-            <div className="mt-2">
-              <span className="font-mono text-2xl sm:text-3xl font-bold text-navy">
-                {operationalState.available_beds}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-navy-muted">
-              <span>Unit: Beds</span>
-              <span className={operationalState.available_beds <= 4 ? "font-medium text-amber-dark" : "font-medium text-green"}>
-                {operationalState.available_beds <= 4 ? "Low capacity" : "Beds ready"}
-              </span>
-            </div>
+          <div className="border-r border-border p-3.5 sm:p-4">
+            <p className="text-[11px] font-medium text-navy-soft">Arrivals</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-navy">{operationalState.arrival_rate}<span className="ml-1 text-xs font-medium text-navy-soft">/ hour</span></p>
           </div>
-
-          {/* Active Physicians */}
-          <div className="bg-bg p-4 flex flex-col justify-between">
-            <span className="text-[12px] font-semibold text-navy-soft">Active Physicians</span>
-            <div className="mt-2">
-              <span className="font-mono text-2xl sm:text-3xl font-bold text-navy">
-                {operationalState.available_doctors}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-navy-muted">
-              <span>Unit: MD / DO</span>
-              <span className="font-medium text-navy-soft">On shift</span>
-            </div>
-          </div>
-
-          {/* Active Nurses */}
-          <div className="bg-bg p-4 flex flex-col justify-between">
-            <span className="text-[12px] font-semibold text-navy-soft">Active Nurses</span>
-            <div className="mt-2">
-              <span className="font-mono text-2xl sm:text-3xl font-bold text-navy">
-                {operationalState.available_nurses}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-navy-muted">
-              <span>Unit: RN / BSN</span>
-              <span className="font-medium text-navy-soft">On shift</span>
-            </div>
+          <div className="p-3.5 sm:p-4">
+            <p className="text-[11px] font-medium text-navy-soft">Available beds · staff</p>
+            <p className="mt-1 font-mono text-lg font-semibold tracking-tight text-navy">
+              {operationalState.available_beds}<span className="ml-1 text-xs font-medium text-navy-soft">beds</span>
+            </p>
+            <p className="text-[10.5px] text-navy-soft">{operationalState.available_doctors} MD · {operationalState.available_nurses} RN</p>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* ER OPERATIONS CONTROL PANEL (INPUTS) */}
-      <EROperationsControlPanel />
+      <details className="min-w-0">
+        <summary className="inline-flex min-h-10 cursor-pointer list-none items-center rounded-md border border-border bg-surface px-3.5 text-[12px] font-semibold text-navy transition-colors hover:bg-bg marker:hidden [&::-webkit-details-marker]:hidden">
+          <Sliders className="mr-2 h-3.5 w-3.5 text-blue" aria-hidden="true" />
+          Adjust operational inputs
+          <ChevronDown className="ml-2 h-3.5 w-3.5 text-navy-soft" aria-hidden="true" />
+        </summary>
+        <div className="mt-3">
+          <EROperationsControlPanel />
+        </div>
+      </details>
 
       {/* 3. PATIENT ARRIVAL FORECAST (MAIN VISUAL ELEMENT) */}
-      <div className="rounded-lg border border-border bg-surface p-4 sm:p-5 shadow-soft">
+      <div className="dashboard-surface min-w-0 p-4 sm:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3 mb-4">
           <div>
             <h2 className="text-[15px] font-bold text-navy">
               Patient Arrival Forecast
             </h2>
             <p className="text-[12.5px] text-navy-soft">
-              Historical arrivals vs. predicted arrivals across horizon (2-Layer LSTM Neural Network)
+              Historical arrivals and Statistical Direct Ridge forecast across the selected horizon.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-mono text-navy-soft">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-4 bg-navy rounded-xs inline-block" /> Actual History
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-4 bg-blue border-b border-dashed border-blue inline-block" /> LSTM Forecast
+              <span className="flex items-center gap-1.5">
+              <span className="h-2 w-4 bg-blue border-b border-dashed border-blue inline-block" /> Ridge Forecast
             </span>
-            {data?.forecast?.predicted_peak_rate && (
+            {isForecastAvailable && data?.forecast?.predicted_peak_rate && (
               <span className="rounded-md border border-blue/30 bg-blue-tint px-2 py-0.5 font-bold text-blue-dark">
                 Predicted Peak: {data.forecast.predicted_peak_rate} pts/hr @ {data.forecast.predicted_peak_time || "7:00 PM"}
               </span>
@@ -306,18 +317,27 @@ export default function Overview() {
         </div>
 
         <div className="mt-2">
-          {forecastSeries ? (
+          {isRealMode && loading && !data ? (
+            <LoadingState
+              message="Fetching the latest patient arrival forecast..."
+              showSkeleton
+              skeletonVariant="chart"
+            />
+          ) : forecastSeries ? (
             <TrendChart data={forecastSeries} height={280} tickEvery={3} />
           ) : (
-            <div className="flex h-[280px] items-center justify-center rounded-md border border-dashed border-border bg-bg text-[12.5px] font-medium text-navy-soft">
-              Patient arrival forecast series unavailable
-            </div>
+            <UnavailableState
+              title="Forecasting service is currently unavailable"
+              message="Forecasting service is currently unavailable. No new forecast could be generated."
+              detail={forecastUnavailableReason}
+              onRetry={isRealMode ? retryPredictions : null}
+            />
           )}
         </div>
       </div>
 
       {/* LOWER GRID: RISK SUMMARY, ALERTS, AND PREDICTION SERVICE STATUS */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         {/* 4. OPERATIONAL RISK SUMMARY */}
         <div className="rounded-lg border border-border bg-surface p-4 sm:p-5 shadow-soft flex flex-col justify-between">
           <div>
@@ -332,73 +352,103 @@ export default function Overview() {
 
             <div className="flex flex-col gap-3">
               {/* WAIT TIME */}
-              <div
-                onClick={() => setActiveModal("waiting_time")}
-                className="cursor-pointer rounded-md border border-border bg-bg p-3.5 hover:border-blue/40 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Wait Time</span>
-                  <StatusBadge
-                    label={data?.waiting_time?.trend || "Stable"}
-                    tone={data?.waiting_time?.waiting_time_minutes > 40 ? "amber" : "green"}
-                  />
-                </div>
-                <div className="mt-1.5 flex items-baseline justify-between">
-                  <span className="font-mono text-2xl font-bold text-navy">
-                    {data ? `${Math.round(data.waiting_time.waiting_time_minutes)} min` : "42 min"}
-                  </span>
-                  <span className="text-[12px] font-semibold text-navy-muted">
-                    {data?.waiting_time?.trend === "Increasing" ? "+8 min expected" : "-4 min expected"}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const wtAvail = hasFiniteNumber(data?.waiting_time?.waiting_time_minutes) && !isEngineFallbackOrFailed({ overviewPayload: data, engineKey: "waiting_time", modelPayload: data?.waiting_time }).blocked;
+                return (
+                  <div
+                    onClick={() => wtAvail && setActiveModal("waiting_time")}
+                    className={`rounded-md border border-border bg-bg p-3.5 transition-colors ${wtAvail ? "cursor-pointer hover:border-blue/40" : ""}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Wait Time</span>
+                      <StatusBadge
+                        label={wtAvail ? (data.waiting_time.trend || "Stable") : "Unavailable"}
+                        tone={!wtAvail ? "amber" : data.waiting_time.waiting_time_minutes > 40 ? "amber" : "green"}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-2xl font-bold text-navy">
+                        {wtAvail ? `${Math.round(data.waiting_time.waiting_time_minutes)} min` : "--"}
+                      </span>
+                      <span className="text-[12px] font-semibold text-navy-muted">
+                        {wtAvail
+                          ? hasFiniteNumber(data?.waiting_time?.predicted_1h)
+                            ? `1h proj: ${Math.round(data.waiting_time.predicted_1h)} min`
+                            : "Verified prediction"
+                          : isRealMode && loading
+                          ? "Loading..."
+                          : "Prediction unavailable"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* CROWDING */}
-              <div
-                onClick={() => setActiveModal("crowding_risk")}
-                className="cursor-pointer rounded-md border border-border bg-bg p-3.5 hover:border-blue/40 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Crowding</span>
-                  <StatusBadge
-                    label={data?.crowding_risk?.crowding_level || "HIGH"}
-                    tone={
-                      data?.crowding_risk?.crowding_level === "CRITICAL"
-                        ? "red"
-                        : data?.crowding_risk?.crowding_level === "HIGH"
-                        ? "amber"
-                        : "green"
-                    }
-                  />
-                </div>
-                <div className="mt-1.5 flex items-baseline justify-between">
-                  <span className="font-mono text-2xl font-bold text-navy">
-                    {data?.crowding_risk?.crowding_level || "HIGH"}
-                  </span>
-                  <span className="font-mono text-[13px] font-bold text-navy-soft">
-                    {data?.crowding_risk?.crowding_score ? `${data.crowding_risk.crowding_score} / 100` : "72 / 100"}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const crAvail = Boolean(data?.crowding_risk?.crowding_level) && !isEngineFallbackOrFailed({ overviewPayload: data, engineKey: "crowding_risk", modelPayload: data?.crowding_risk }).blocked;
+                const crLevel = data?.crowding_risk?.crowding_level;
+                return (
+                  <div
+                    onClick={() => crAvail && setActiveModal("crowding_risk")}
+                    className={`rounded-md border border-border bg-bg p-3.5 transition-colors ${crAvail ? "cursor-pointer hover:border-blue/40" : ""}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Crowding</span>
+                      <StatusBadge
+                        label={crAvail ? crLevel : "Unavailable"}
+                        tone={
+                          !crAvail
+                            ? "amber"
+                            : crLevel === "CRITICAL"
+                            ? "red"
+                            : crLevel === "HIGH"
+                            ? "amber"
+                            : "green"
+                        }
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-2xl font-bold text-navy">
+                        {crAvail ? crLevel : "--"}
+                      </span>
+                      <span className="font-mono text-[13px] font-bold text-navy-soft">
+                        {crAvail && hasFiniteNumber(data?.crowding_risk?.crowding_score)
+                          ? `${data.crowding_risk.crowding_score} / 100`
+                          : "Score unavailable"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* SURGE */}
-              <div className="rounded-md border border-border bg-bg p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Surge</span>
-                  <StatusBadge
-                    label={data?.surge_detection?.is_surge ? "ANOMALY" : "NORMAL"}
-                    tone={data?.surge_detection?.is_surge ? "red" : "green"}
-                  />
-                </div>
-                <div className="mt-1.5 flex items-baseline justify-between">
-                  <span className="font-mono text-2xl font-bold text-navy">
-                    {data?.surge_detection?.is_surge ? "SURGE" : "NORMAL"}
-                  </span>
-                  <span className="text-[12px] font-semibold text-navy-muted">
-                    {data?.surge_detection?.is_surge ? "Anomalous surge detected" : "No anomaly detected"}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const sgAvail = Boolean(data?.surge_detection) && !isEngineFallbackOrFailed({ overviewPayload: data, engineKey: "surge_detection", modelPayload: data?.surge_detection }).blocked;
+                return (
+                  <div className="rounded-md border border-border bg-bg p-3.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Surge</span>
+                      <StatusBadge
+                        label={!sgAvail ? "Unavailable" : data.surge_detection.is_surge ? "ANOMALY" : "NORMAL"}
+                        tone={!sgAvail ? "amber" : data.surge_detection.is_surge ? "red" : "green"}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-2xl font-bold text-navy">
+                        {!sgAvail ? "--" : data.surge_detection.is_surge ? "SURGE" : "NORMAL"}
+                      </span>
+                      <span className="text-[12px] font-semibold text-navy-muted">
+                        {!sgAvail
+                          ? "Detection unavailable"
+                          : data.surge_detection.is_surge
+                          ? "Anomalous surge detected"
+                          : "No anomaly detected"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -450,58 +500,89 @@ export default function Overview() {
                   Engine Status Monitor
                 </p>
               </div>
-              <span className={`text-[11px] font-mono font-semibold ${isServicesOnline ? "text-teal" : "text-red"}`}>
-                {isServicesOnline ? "100% Operational" : "Degraded"}
+              <span
+                className={`text-[11px] font-mono font-semibold ${
+                  serviceSummary.overall.tone === "teal"
+                    ? "text-teal"
+                    : serviceSummary.overall.tone === "amber"
+                    ? "text-amber-dark"
+                    : serviceSummary.overall.tone === "red"
+                    ? "text-red"
+                    : serviceSummary.overall.tone === "blue"
+                    ? "text-blue"
+                    : "text-navy-soft"
+                }`}
+              >
+                {serviceSummary.overall.label}
               </span>
             </div>
 
             <div className="flex flex-col divide-y divide-border text-[12.5px]">
-              <div className="flex items-center justify-between py-2.5">
-                <span className="font-medium text-navy">Forecast</span>
-                <span className={`inline-flex items-center gap-1.5 font-semibold ${isServicesOnline ? "text-teal" : "text-red"}`}>
-                  <span className={`h-2 w-2 rounded-full ${isServicesOnline ? "bg-teal" : "bg-red"}`} />
-                  {isServicesOnline ? "Operational" : "Offline"}
-                </span>
+              {serviceSummary.engines.map((eng) => {
+                const textCls =
+                  eng.tone === "teal"
+                    ? "text-teal"
+                    : eng.tone === "amber"
+                    ? "text-amber-dark"
+                    : eng.tone === "red"
+                    ? "text-red"
+                    : eng.tone === "blue"
+                    ? "text-blue"
+                    : "text-navy-muted";
+                const dotCls =
+                  eng.tone === "teal"
+                    ? "bg-teal"
+                    : eng.tone === "amber"
+                    ? "bg-amber"
+                    : eng.tone === "red"
+                    ? "bg-red"
+                    : eng.tone === "blue"
+                    ? "bg-blue animate-pulse"
+                    : "bg-border-strong";
+                return (
+                  <div key={eng.key} className="flex items-center justify-between py-2.5">
+                    <span className="font-medium text-navy">{eng.name}</span>
+                    <span className={`inline-flex items-center gap-1.5 font-semibold ${textCls}`}>
+                      <span className={`h-2 w-2 rounded-full ${dotCls}`} />
+                      {eng.statusLabel}
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between py-2 text-[11.5px] text-navy-soft">
+                <span>Action Queue DB</span>
+                <span className="font-semibold text-navy">{serviceSummary.database.label}</span>
               </div>
-              <div className="flex items-center justify-between py-2.5">
-                <span className="font-medium text-navy">Wait Time</span>
-                <span className={`inline-flex items-center gap-1.5 font-semibold ${isServicesOnline ? "text-teal" : "text-red"}`}>
-                  <span className={`h-2 w-2 rounded-full ${isServicesOnline ? "bg-teal" : "bg-red"}`} />
-                  {isServicesOnline ? "Operational" : "Offline"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <span className="font-medium text-navy">Crowding</span>
-                <span className={`inline-flex items-center gap-1.5 font-semibold ${isServicesOnline ? "text-teal" : "text-red"}`}>
-                  <span className={`h-2 w-2 rounded-full ${isServicesOnline ? "bg-teal" : "bg-red"}`} />
-                  {isServicesOnline ? "Operational" : "Offline"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <span className="font-medium text-navy">Flow Patterns</span>
-                <span className={`inline-flex items-center gap-1.5 font-semibold ${isServicesOnline ? "text-teal" : "text-red"}`}>
-                  <span className={`h-2 w-2 rounded-full ${isServicesOnline ? "bg-teal" : "bg-red"}`} />
-                  {isServicesOnline ? "Operational" : "Offline"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <span className="font-medium text-navy">Surge</span>
-                <span className={`inline-flex items-center gap-1.5 font-semibold ${isServicesOnline ? "text-teal" : "text-red"}`}>
-                  <span className={`h-2 w-2 rounded-full ${isServicesOnline ? "bg-teal" : "bg-red"}`} />
-                  {isServicesOnline ? "Operational" : "Offline"}
-                </span>
+              <div className="flex items-center justify-between py-2 text-[11.5px] text-navy-soft">
+                <span>Chatbot Assistant</span>
+                <span className="font-semibold text-navy">{serviceSummary.chatbot.label}</span>
               </div>
             </div>
           </div>
 
-          <div className="border-t border-border pt-3 mt-3 text-right font-mono text-[11px] text-navy-muted">
-            Last updated: {formattedFullTimeStr}
-          </div>
+          {formattedRefreshTime && (
+            <div className="mt-3 border-t border-border pt-3 text-right font-mono text-[11px] text-navy-muted">
+              Overview checked: {formattedRefreshTime}
+            </div>
+          )}
         </div>
       </div>
 
+      {/* MODEL HEALTH & VERSION REGISTRY */}
+      <details>
+        <summary className="cursor-pointer text-[12px] font-semibold text-navy-muted hover:text-navy">
+          Model health and version registry <ChevronDown className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" />
+        </summary>
+        <div className="mt-3"><ModelStatusCard /></div>
+      </details>
+
       {/* PATIENT FLOW PIPELINE */}
-      <PatientFlowJourney data={data} />
+      <details>
+        <summary className="cursor-pointer text-[12px] font-semibold text-navy-muted hover:text-navy">
+          Patient flow stages <ChevronDown className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" />
+        </summary>
+        <div className="mt-3"><PatientFlowJourney data={data} /></div>
+      </details>
 
       {/* EXPLAINABILITY MODAL (TreeSHAP Feature Attributions) */}
       {activeModal && (
@@ -524,31 +605,35 @@ export default function Overview() {
             </div>
 
             <p className="text-[12px] text-navy-soft mb-3">
-              TreeSHAP feature attributions explaining model output contribution factors:
+              Associated operational factors linked to this model estimate (statistical correlation observed in training patterns, not proven clinical causation):
             </p>
 
-            <div className="flex flex-col gap-2">
-              {(activeModal === "waiting_time"
-                ? data?.waiting_time?.explanation?.top_contributing_features || [
-                    { feature: "Patients Waiting", contribution: 18.4, direction: "increases_wait" },
-                    { feature: "Arrival Rate", contribution: 12.1, direction: "increases_wait" },
-                    { feature: "Occupancy Percent", contribution: 8.5, direction: "increases_wait" },
-                    { feature: "Staff Total", contribution: -4.2, direction: "decreases_wait" },
-                  ]
-                : data?.crowding_risk?.explanation?.top_contributing_features || [
-                    { feature: "Occupancy Percent", contribution: 24.1, direction: "increases_risk" },
-                    { feature: "Patients Waiting", contribution: 19.3, direction: "increases_risk" },
-                    { feature: "Arrival Rate", contribution: 14.0, direction: "increases_risk" },
-                  ]
-              ).map((feat, idx) => (
-                <div key={idx} className="flex items-center justify-between rounded-md border border-border bg-bg px-3 py-2 text-[12.5px]">
-                  <span className="font-semibold text-navy">{feat.feature}</span>
-                  <span className={`font-mono font-bold ${feat.contribution >= 0 ? "text-amber-dark" : "text-teal"}`}>
-                    {feat.contribution >= 0 ? `+${feat.contribution}` : feat.contribution}
-                  </span>
+            {(() => {
+              const modalPayload = activeModal === "waiting_time" ? data?.waiting_time : data?.crowding_risk;
+              const attr = extractVerifiedAttributions(modalPayload);
+              if (!attr.available) {
+                return (
+                  <div className="rounded-md border border-border bg-bg px-3 py-2.5 text-[12px] text-navy-muted">
+                    Detailed feature attribution metadata is unavailable for this prediction. No factor importances were fabricated.
+                  </div>
+                );
+              }
+              return (
+                <div className="flex flex-col gap-2">
+                  {attr.items.map((feat, idx) => (
+                    <div key={idx} className="rounded-md border border-border bg-bg px-3 py-2 text-[12.5px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-navy">{feat.feature}</span>
+                        <span className={`font-mono font-bold ${feat.associationDirection === "associated_higher" ? "text-amber-dark" : "text-teal"}`}>
+                          {feat.associationDirection === "associated_higher" ? "Higher strain association" : "Lower strain association"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-navy-soft">{feat.associationText}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()}
 
             <div className="mt-4 flex justify-end">
               <button

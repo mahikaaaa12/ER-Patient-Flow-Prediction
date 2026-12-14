@@ -1,8 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import attach_chatbot_auth
 from main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_chatbot_auth(client)
 
 def test_api_chat_operational_prediction_route():
     """Verify POST /api/chat continues to handle operational ML queries seamlessly."""

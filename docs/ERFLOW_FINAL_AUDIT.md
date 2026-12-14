@@ -50,7 +50,7 @@ All 22 core checklist requirements pass empirical verification. No trained model
 
 ### A. Supervised XGBoost Regressor (`waiting_time_model`)
 - **Status**: **`READY`**
-- **Validation Evidence**: Tested on 20% held-out test set ($N=1,752$). Generalization $\text{MAE} = 3.82\text{ minutes}$, $\text{RMSE} = 4.83\text{ minutes}$, $R^2 = 0.9788$ ($97.88\%$). $95.83\%$ of predictions fall within $\pm 10$ minutes of actual wait times.
+- **Validation Evidence**: Tested on 20% held-out synthetic test set ($N=1,752$, `ER_dataset.csv`). Generalization $\text{MAE} = 3.82\text{ minutes}$, $\text{RMSE} = 4.83\text{ minutes}$, $R^2 = 0.9788$ ($97.88\%$). $95.83\%$ of predictions fall within $\pm 10$ minutes of actual synthetic wait times (no real-world hospital validation yet).
 - **Production Inference Status**: Target residual un-centering offset ($+43.35\text{ min}$) is correctly applied inside `WaitingTimeModelAdapter.map_outputs()` and `SupervisedService`. Outputs strictly positive integers bounded by $\max(1, \text{round}(\hat{y}))$.
 - **Known Limitations**: Dependent on accurate input features (arrival rate, queue length, triage distribution). Extrema in unobserved queue sizes may cause linear extrapolation variance.
 
@@ -58,7 +58,7 @@ All 22 core checklist requirements pass empirical verification. No trained model
 
 ### B. Supervised XGBoost Classifier (`crowding_model`)
 - **Status**: **`READY`**
-- **Validation Evidence**: Tested on 20% held-out test set ($N=1,752$). Generalization Accuracy = $96.69\%$ ($1,694/1,752$ correct). Weighted $F1 = 0.97$. Class-level recall: Critical ($98\%$), High ($96\%$), Moderate ($93\%$), Low ($97\%$).
+- **Validation Evidence**: Tested on 20% held-out synthetic test set ($N=1,752$, `ER_dataset.csv`). Generalization Accuracy = $96.69\%$ ($1,694/1,752$ correct). Weighted $F1 = 0.97$. Class-level recall: Critical ($98\%$), High ($96\%$), Moderate ($93\%$), Low ($97\%$). Note: target is deterministically derived in the synthetic dataset (`0.6*occupancy + 0.4*wait_time`); no real-world hospital validation yet.
 - **Production Inference Status**: Model maps preprocessed feature vectors to class probabilities via `preprocessor_reg.pkl` and `label_encoder.pkl`. Returns valid crowding level string (`Low`, `Moderate`, `High`, `Critical`) and probability scores ($0.0 \dots 1.0$).
 - **Known Limitations**: High correlation with occupancy percentage and waiting queue. Sudden multi-casualty incidents without queue buildup may initially lag in classification update.
 
@@ -66,25 +66,25 @@ All 22 core checklist requirements pass empirical verification. No trained model
 
 ### C. Unsupervised K-Means Flow Clustering (`flow_pattern_model`)
 - **Status**: **`READY`**
-- **Validation Evidence**: Silhouette Score = $0.2895$, Davies-Bouldin Index = $1.1489$. Cluster profiles establish 3 non-overlapping operational regimes: Low Demand (24.9% occ), Medium Demand (73.3% occ), and High Demand (99.6% occ).
-- **Production Inference Status**: Standardizes operational inputs via `unsupervised_scaler.joblib`, projects via `pca_model.joblib`, and assigns Cluster ID and pattern name (`Low Demand`, `Medium Demand`, `High Demand`).
+- **Validation Evidence**: Silhouette Score = $0.2895$, Davies-Bouldin Index = $1.1489$ (in-sample over 8,760 rows). Cluster profiles establish 3 operational regimes: Low Demand (24.9% occ), Medium Demand (73.3% occ), and High Demand (99.6% occ).
+- **Production Inference Status**: Standardizes operational inputs via `unsupervised_scaler.joblib`, projects via `pca_model.joblib`, assigns nearest K-Means centroid (`cluster_id` in `{0, 1, 2}`), and reports un-clamped Euclidean `centroid_distance`, `distance_margin`, and inverse-distance `similarity_score` $= 1/(1+d) \in (0, 1]$ (`is_calibrated_probability = False`, `confidence = None`). Artificially clipped `[65%, 96%]` confidence percentages were removed.
 - **Known Limitations**: $K=3$ cluster boundaries are static. Extreme outliers outside training distribution default to nearest centroid.
 
 ---
 
-### D. Operational Surge Anomaly Detector (`high_demand_model`)
+### D. Hybrid K-Means and Statistical Surge Detector (`high_demand_model`)
 - **Status**: **`READY`**
-- **Validation Evidence**: Real-world test set evaluation detected $19 / 20$ historical surge events ($95.0\%$ detection recall). Controlled scenario spike test achieved $100\%$ detection accuracy across normal vs. extreme arrival spikes.
-- **Production Inference Status**: Accurately represented in documentation and code as an Operational Anomaly Detector utilizing statistical $Z$-score thresholding ($> 1.96\sigma$ arrival velocity or $> 85\%$ occupancy) rather than fake DBSCAN fit calls.
+- **Validation Evidence**: Synthetic test set evaluation ($N=1,752$, 20 `is_surge=1` rows) achieved $95.0\%$ recall ($19/20$) in the chatbot adapter (561 FPs, 3.28% precision) and $100\%$ recall ($20/20$) in backend `unsupervised_service` (1,080 FPs, 1.82% precision). Controlled scenario spike test achieved $100\%$ detection across normal vs. extreme arrival spikes.
+- **Production Inference Status**: Implemented as **Hybrid K-Means and Statistical Surge Detector** combining nearest K-Means centroid distance (`> 1.4`), diurnal arrival-rate statistics (`> 1.3x` normal max / $>1.96\sigma$ in chatbot adapter), and operational bed occupancy thresholds (`> 85–88%`). No fitted DBSCAN model is executed.
 - **Known Limitations**: Relies on robust rolling mean and standard deviation baselines.
 
 ---
 
 ### E. Deep Learning 2-Layer LSTM Neural Network (`patient_volume_model`)
-- **Status**: **`READY WITH WARNINGS`**
-- **Validation Evidence**: Tested on 100 continuous sequence windows from `ER_dataset.csv`. $1\text{h MAE} = 8.07\text{ pts}$ ($27.03\%$ MAPE), $3\text{h MAE} = 21.39\text{ pts}$, $24\text{h MAE} = 58.25\text{ pts}$ ($6.39\%$ MAPE). Outperforms persistence baselines by 3.3x over 24-hour cumulative horizons.
-- **Production Inference Status**: Uses exact 168-hour continuous historical window extracted from `ER_dataset.csv` with 17 feature columns. Zero `np.random` calls in production path. Inverse scaling via `er_target_scaler.pkl` produces monotonic cumulative horizons (`1h` $\le$ `3h` $\le$ `6h` $\le$ `24h`).
-- **Known Limitations**: High variance on long-horizon cumulative predictions ($24\text{h MAE} = 58.25\text{ pts}$ vs $1\text{h MAE} = 8.07\text{ pts}$).
+- **Status**: **`READY WITH WARNINGS (UNDERPERFORMS BASELINE IN PRODUCTION)`**
+- **Validation Evidence**: Audited across chronological splits (`Train 168..6164`, `Val 6165..7449`, `Final Test 7450..8735`, `N=1,286` matching `lstm_test_results.csv`, `2024-11-06` to `2024-12-29`). Reproducing `lstm_test_results.csv` ($1\text{h MAE}=3.39$, $3\text{h}=6.40$, $6\text{h}=10.58$, $24\text{h}=33.17$) requires `end_offset=-1` and `.shift(1)` rolling windows; production runtime alignment yields $4.39 / 9.42 / 15.07 / 33.68$ MAE (`-28.19` 24h bias), underperforming **Statistical Direct Multi-Horizon Ridge** ($3.49 / 6.69 / 9.87 / 29.87$ MAE; RMSE $4.85 / 10.75 / 16.76 / 45.79$) across all horizons (`7d` and `30d` remain unvalidated recursive heuristics). See [`docs/LSTM_COMPARATIVE_EVALUATION.md`](file:///d:/Downloads/erflow_project/docs/LSTM_COMPARATIVE_EVALUATION.md).
+- **Production Inference Status**: Uses validated 168-hour hospital history window with explicit `UNAVAILABLE` rejection when history is absent (zero `ER_dataset.csv` fallback). Statistical Direct Multi-Horizon Ridge is recommended over the LSTM for future replacement.
+- **Known Limitations**: Phase-alignment sensitivity between training (`end_offset=-1`, `shift(1)`) and inference (`end_offset=0`), severe `-28.19` negative 24h bias under seasonal shift, and weaker peak-arrival accuracy (`10.79` vs Ridge `6.64` 1h MAE for `>= P90`).
 
 ---
 
@@ -97,7 +97,7 @@ All 22 core checklist requirements pass empirical verification. No trained model
 | 3 | **Inverse Target Transformation** | `WaitingTimeModelAdapter` applies $+43.35\text{ min}$ residual un-centering offset to restore real wait scale. | **PASS** |
 | 4 | **Crowding Model Integrity** | Produces valid crowding strings (`Low`, `Moderate`, `High`, `Critical`) and normalized probability vectors. | **PASS** |
 | 5 | **Flow Pattern Clustering** | Returns valid cluster IDs and regime profiles (`Low Demand`, `Medium Demand`, `High Demand`). | **PASS** |
-| 6 | **Surge Detector Representation** | Accurately documented as Operational Anomaly Detector using $Z$-score thresholds; fake DBSCAN claims removed. | **PASS** |
+| 6 | **Surge Detector Representation** | Standardized as **Hybrid K-Means and Statistical Surge Detector** with explicit signal attribution (`cluster_anomaly`, `statistical_anomaly`, `operational_threshold`); misleading DBSCAN/Isolation Forest claims removed. | **PASS** |
 | 7 | **LSTM 168h Sequence Window** | Prepares exact $(1, 168, 17)$ input matrix using 17 features standardized by `er_feature_scaler.pkl`. | **PASS** |
 | 8 | **No Random Data in Real Mode** | `np.random` and synthetic sine functions completely purged from production inference paths. | **PASS** |
 | 9 | **Chatbot Waiting-Time Routing** | Chatbot intent detector routes "How long will I wait?" to `WAITING_TIME` intent and calls `waiting_time_model`. | **PASS** |

@@ -1,44 +1,23 @@
-import { useEffect, useState } from "react";
-
 export default function PageHeader({ section, title, subtitle, lastUpdated, action }) {
-  const [timeStr, setTimeStr] = useState("");
-
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      setTimeStr(
-        now.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      );
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const displayLastUpdated = lastUpdated || (timeStr ? `Last updated: ${timeStr}` : "");
-
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-border pb-3 mb-2">
+    <div className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         {section && (
           <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-navy-soft block mb-0.5">
             {section}
           </span>
         )}
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-navy">
+        <h1 className="text-xl font-semibold tracking-tight text-navy sm:text-2xl">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-1 text-[13px] leading-relaxed text-navy-muted max-w-3xl">
+          <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-navy-muted">
             {subtitle}
           </p>
         )}
-        {displayLastUpdated && (
+        {lastUpdated && (
           <p className="mt-1 font-mono text-[11.5px] text-navy-soft">
-            {displayLastUpdated}
+            Last updated: {lastUpdated}
           </p>
         )}
       </div>

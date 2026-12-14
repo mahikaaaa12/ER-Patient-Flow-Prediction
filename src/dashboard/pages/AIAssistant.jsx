@@ -22,9 +22,14 @@ import PageHeader from "../components/PageHeader";
 import PageCard from "../components/PageCard";
 import ModelBadge from "../components/ModelBadge";
 import OperationalReport from "../components/OperationalReport";
+import { LoadingState, ErrorState } from "../components/OperationalStates";
+import { sanitizeUiErrorMessage, canTriggerManualRetry } from "../utils/uiStates";
 import { erflowApi } from "../../services/api";
+import { isAbortError } from "../../services/apiError";
 import { AI_MODEL_CONTEXT } from "../mockData";
 import { useERContext } from "../../context/ERContext";
+import { useMode } from "../../context/ModeContext";
+import { OperatingModePill } from "../components/OperatingModeIndicator";
 
 const SUGGESTED_QUESTIONS = [
   "What's the biggest issue right now?",
@@ -110,13 +115,37 @@ function IntroState({ onAsk }) {
 }
 
 export default function AIAssistant() {
+  const { mode, isRealMode } = useMode();
   const { operationalState, predictions } = useERContext();
-  const [messages, setMessages] = useState([]);
+  // Isolate conversation messages and session IDs strictly by operating mode (REAL vs DEMO)
+  const [messagesByMode, setMessagesByMode] = useState({ REAL: [], DEMO: [] });
+  const [sessionByMode, setSessionByMode] = useState({ REAL: null, DEMO: null });
+  const [lastErrorByMode, setLastErrorByMode] = useState({ REAL: null, DEMO: null });
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [contextOpen, setContextOpen] = useState(true);
   const endRef = useRef(null);
+  const requestControllerRef = useRef(null);
+  const activeModeRef = useRef(isRealMode);
+  activeModeRef.current = isRealMode;
+
+  const activeModeKey = isRealMode ? "REAL" : "DEMO";
+  const messages = messagesByMode[activeModeKey] || [];
+  const sessionId = sessionByMode[activeModeKey] || null;
+  const lastChatError = lastErrorByMode[activeModeKey] || null;
+
+  useEffect(() => {
+    if (requestControllerRef.current) {
+      requestControllerRef.current.abort();
+      requestControllerRef.current = null;
+      setLoading(false);
+    }
+    return () => {
+      if (requestControllerRef.current) {
+        requestControllerRef.current.abort();
+      }
+    };
+  }, [isRealMode]);
 
   useEffect(() => {
     if (messages.length) {
@@ -124,21 +153,58 @@ export default function AIAssistant() {
     }
   }, [messages, loading]);
 
-  async function sendMessage(text) {
+  async function sendMessage(text, options = {}) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
-    const userMsg = { id: `u-${Date.now()}`, role: "user", text: trimmed };
-    setMessages((prev) => [...prev, userMsg]);
-    setInput("");
+    if (requestControllerRef.current) {
+      requestControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
+    const dispatchedMode = isRealMode;
+    const dispatchedModeKey = dispatchedMode ? "REAL" : "DEMO";
+
+    if (!options.isRetry) {
+      const userMsg = { id: `u-${Date.now()}`, role: "user", text: trimmed };
+      setMessagesByMode((prev) => ({
+        ...prev,
+        [dispatchedModeKey]: [...(prev[dispatchedModeKey] || []), userMsg],
+      }));
+      setInput("");
+    }
+    setLastErrorByMode((prev) => ({
+      ...prev,
+      [dispatchedModeKey]: null,
+    }));
     setLoading(true);
 
     try {
-      const res = await erflowApi.sendChatMessage(trimmed, sessionId, operationalState || {});
+      const chatContext = {
+        ...(operationalState || {}),
+        mode: dispatchedMode ? "real" : "demo",
+      };
+      const res = await erflowApi.sendChatMessage(trimmed, sessionId, chatContext, {
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted || activeModeRef.current !== dispatchedMode) {
+        return;
+      }
 
       if (res.session_id) {
-        setSessionId(res.session_id);
+        setSessionByMode((prev) => ({
+          ...prev,
+          [dispatchedModeKey]: res.session_id,
+        }));
       }
+
+      const authoritativeMode =
+        res?.mode === "DEMO" || res?.data?.operating_mode === "DEMO"
+          ? "DEMO"
+          : res?.mode === "REAL" || res?.data?.operating_mode === "REAL"
+            ? "REAL"
+            : dispatchedModeKey;
 
       const assistantMsg = {
         id: `a-${Date.now()}`,
@@ -147,25 +213,64 @@ export default function AIAssistant() {
         intent: res.intent,
         confidence: res.confidence,
         data: res.data,
+        mode: authoritativeMode,
         timestamp: res.timestamp || new Date().toISOString(),
         isError: false,
       };
-      setMessages((prev) => [...prev, assistantMsg]);
+      setMessagesByMode((prev) => ({
+        ...prev,
+        [dispatchedModeKey]: [...(prev[dispatchedModeKey] || []), assistantMsg],
+      }));
     } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted || activeModeRef.current !== dispatchedMode) {
+        return;
+      }
       console.warn("Chatbot API connection error:", err.message);
+      const errorIntent =
+        err?.isAuthError
+          ? "UNAUTHORIZED"
+          : err?.isPermissionError
+            ? "FORBIDDEN"
+            : err?.isRateLimitError
+              ? "RATE_LIMIT_EXCEEDED"
+              : err?.isTimeout
+                ? "GATEWAY_TIMEOUT"
+                : err?.isValidationError
+                  ? "VALIDATION_ERROR"
+                  : "SERVICE_UNAVAILABLE";
       const errorMsg = {
         id: `err-${Date.now()}`,
         role: "assistant",
-        text: "The ERFlow assistant is temporarily unavailable. Please try again.",
-        intent: "SERVICE_UNAVAILABLE",
+        text: sanitizeUiErrorMessage(
+          err,
+          "The ERFlow assistant is temporarily unavailable. Please try again."
+        ),
+        intent: errorIntent,
         confidence: 0,
         data: null,
+        mode: dispatchedModeKey,
         timestamp: new Date().toISOString(),
         isError: true,
       };
-      setMessages((prev) => [...prev, errorMsg]);
+      setMessagesByMode((prev) => ({
+        ...prev,
+        [dispatchedModeKey]: [...(prev[dispatchedModeKey] || []), errorMsg],
+      }));
+      setLastErrorByMode((prev) => ({
+        ...prev,
+        [dispatchedModeKey]: {
+          error: err,
+          prompt: trimmed,
+          retries: options.isRetry ? (options.prevRetries || 0) + 1 : 0,
+        },
+      }));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && activeModeRef.current === dispatchedMode) {
+        setLoading(false);
+      }
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+      }
     }
   }
 
@@ -180,6 +285,7 @@ export default function AIAssistant() {
         action={<ModelBadge model="RAG + Intent Router" />}
       />
 
+      <div className="-mt-3 flex justify-end"><OperatingModePill mode={mode} responseMode={mode} showPathway={false} /></div>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* Main Chat & Report Panel */}
         <PageCard
@@ -188,7 +294,7 @@ export default function AIAssistant() {
           icon={Bot}
           className="flex min-w-0 flex-col xl:col-span-2"
         >
-          <div className="flex h-[560px] flex-col gap-5 overflow-y-auto pr-1 sm:pr-2">
+          <div className="flex h-[54svh] min-h-[300px] max-h-[560px] lg:h-[560px] flex-col gap-4 sm:gap-5 overflow-y-auto pr-1 sm:pr-2">
             {hasMessages ? (
               <>
                 {messages.map((m) =>
@@ -204,10 +310,41 @@ export default function AIAssistant() {
                 )}
 
                 {loading && (
-                  <div className="flex items-center gap-2.5 rounded-lg border border-border bg-bg/80 px-4 py-3 text-[12.5px] text-navy-muted shadow-soft">
-                    <Loader2 className="h-4 w-4 animate-spin text-blue" />
-                    <span>Evaluating current ED telemetry, ML engines & clinical protocols…</span>
-                  </div>
+                  <LoadingState
+                    compact
+                    message="Evaluating current ED telemetry, ML engines & clinical protocols..."
+                  />
+                )}
+                {!loading && lastChatError && (
+                  <ErrorState
+                    error={lastChatError.error}
+                    title="Operations Assistant Unavailable"
+                    onRetry={() => {
+                      if (
+                        !canTriggerManualRetry({
+                          loading,
+                          consecutiveRetries: lastChatError.retries,
+                        })
+                      ) {
+                        return;
+                      }
+                      sendMessage(lastChatError.prompt, {
+                        isRetry: true,
+                        prevRetries: lastChatError.retries,
+                      });
+                    }}
+                    retryDisabled={
+                      !canTriggerManualRetry({
+                        loading,
+                        consecutiveRetries: lastChatError.retries,
+                      })
+                    }
+                    retryLabel={
+                      lastChatError.retries >= 3
+                        ? "Retry Limit Reached"
+                        : "Retry Last Question"
+                    }
+                  />
                 )}
                 <div ref={endRef} />
               </>
@@ -234,7 +371,7 @@ export default function AIAssistant() {
             <button
               type="submit"
               aria-label="Send message"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue text-white transition-colors hover:bg-blue-dark disabled:cursor-not-allowed disabled:opacity-50 shadow-soft"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue text-white transition-colors hover:bg-blue-dark disabled:cursor-not-allowed disabled:opacity-50 shadow-soft"
               disabled={!input.trim() || loading}
             >
               {loading ? (
@@ -255,7 +392,7 @@ export default function AIAssistant() {
         <div className="flex flex-col gap-6">
           {/* CURRENT ER STATUS */}
           <PageCard title="CURRENT ER STATUS" icon={Activity}>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-2.5">
               <div className="rounded-md border border-border bg-bg p-3 text-center">
                 <div className="flex justify-center text-blue mb-1">
                   <Percent className="h-3.5 w-3.5" />
@@ -277,7 +414,7 @@ export default function AIAssistant() {
                   <ShieldAlert className="h-3.5 w-3.5" />
                 </div>
                 <p className="text-[10.5px] font-semibold uppercase tracking-wider text-navy-soft">Crowding</p>
-                <p className="mt-0.5 text-[13px] font-bold text-red">{predictions?.crowding_risk?.crowding_level || "HIGH"}</p>
+                <p className="mt-0.5 text-[13px] font-bold text-red truncate">{predictions?.crowding_risk?.crowding_level || "HIGH"}</p>
               </div>
             </div>
           </PageCard>
@@ -293,7 +430,7 @@ export default function AIAssistant() {
                     type="button"
                     onClick={() => sendMessage(cat.query)}
                     disabled={loading}
-                    className="flex items-center justify-between gap-3 rounded-md border border-border bg-bg px-3.5 py-2.5 text-left text-[13px] font-medium text-navy transition-colors hover:border-blue/40 hover:bg-blue-tint hover:text-blue-dark disabled:opacity-50"
+                    className="flex min-h-[44px] items-center justify-between gap-3 rounded-md border border-border bg-bg px-3.5 py-2.5 text-left text-[13px] font-medium text-navy transition-colors hover:border-blue/40 hover:bg-blue-tint hover:text-blue-dark disabled:opacity-50"
                   >
                     <span className="flex items-center gap-2">
                       <Icon className="h-3.5 w-3.5 text-blue" />

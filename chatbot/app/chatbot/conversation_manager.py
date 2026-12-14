@@ -146,6 +146,16 @@ class ConversationManager:
     ) -> None:
         self.max_history = max_history_per_session
         self.storage = storage or InMemoryConversationStorage()
+        self._session_owners: Dict[str, str] = {}
+
+    def set_session_owner(self, session_id: str, user_id: str) -> None:
+        if session_id and user_id:
+            self._session_owners.setdefault(session_id.strip(), user_id)
+
+    def get_session_owner(self, session_id: str) -> Optional[str]:
+        if not session_id:
+            return None
+        return self._session_owners.get(session_id.strip())
 
     def create_session(self, session_id: Optional[str] = None) -> str:
         """Explicitly create a new conversation session."""
@@ -194,12 +204,13 @@ class ConversationManager:
         inputs: Optional[Dict[str, Any]] = None,
         payload: Optional[Dict[str, Any]] = None,
         time_window: Optional[str] = None,
+        mode: str = "REAL",
     ) -> None:
         """
         Updates prediction context retained for the active conversation session:
         - intent
         - date/time/window
-        - selected prediction type
+        - execution mode (REAL vs DEMO isolation)
         - relevant model input parameters
         - previous prediction result payload
 
@@ -209,19 +220,37 @@ class ConversationManager:
         ctx_data = {
             "intent": intent,
             "selected_prediction_type": intent,
+            "mode": str(mode or "REAL").strip().upper(),
             "inputs": inputs or {},
             "previous_payload": payload or {},
             "time_window": time_window or (inputs.get("time_window") if inputs else None),
             "last_updated": datetime.utcnow().isoformat(),
         }
         self.storage.update_prediction_context(sid, ctx_data)
-        logger.info(f"Updated prediction context for session {sid}: intent='{intent}', window='{time_window}'")
+        logger.info(
+            "Updated prediction context for session %s: intent='%s', mode='%s', window='%s'",
+            sid,
+            intent,
+            ctx_data["mode"],
+            time_window,
+        )
 
-    def get_prediction_context(self, session_id: str) -> Optional[Dict[str, Any]]:
-        """Retrieves active prediction context dictionary for session."""
+    def get_prediction_context(
+        self,
+        session_id: str,
+        expected_mode: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Retrieves active prediction context dictionary for session, enforcing REAL/DEMO isolation."""
         if not session_id:
             return None
-        return self.storage.get_prediction_context(session_id.strip())
+        ctx = self.storage.get_prediction_context(session_id.strip())
+        if not ctx:
+            return None
+        if expected_mode is not None:
+            stored_mode = str(ctx.get("mode") or "REAL").strip().upper()
+            if stored_mode != str(expected_mode).strip().upper():
+                return None
+        return ctx
 
     def clear_prediction_context(self, session_id: str) -> None:
         """Clears stored prediction context for session."""
@@ -241,7 +270,9 @@ class ConversationManager:
         """Clears memory history for a session."""
         if not session_id:
             return False
-        return self.storage.clear_session(session_id.strip())
+        sid = session_id.strip()
+        self._session_owners.pop(sid, None)
+        return self.storage.clear_session(sid)
 
     def session_exists(self, session_id: str) -> bool:
         """Checks if a session is currently active in storage."""

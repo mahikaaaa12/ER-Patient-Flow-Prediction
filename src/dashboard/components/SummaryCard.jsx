@@ -13,9 +13,9 @@ export default function SummaryCard({ label, value, trend, trendDirection, tone 
   const TrendIcon = trendDirection === "down" ? ArrowDownRight : ArrowUpRight;
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-4 shadow-soft">
-      <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-2.5">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-navy-soft min-w-0 flex-1 truncate">{label}</p>
+    <div className="dashboard-surface min-w-0 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 flex-1 truncate text-xs font-medium text-navy-soft">{label}</p>
         <div className="flex items-center gap-1.5 shrink-0">
           {onExplain && (
             <button
@@ -34,7 +34,7 @@ export default function SummaryCard({ label, value, trend, trendDirection, tone 
           )}
         </div>
       </div>
-      <p className="mt-2.5 font-mono text-2xl font-bold tracking-tight text-navy sm:text-3xl">{value}</p>
+      <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-navy sm:text-3xl">{value}</p>
       {trend && (
         <p
           className={`mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-medium ${

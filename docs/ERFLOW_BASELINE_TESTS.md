@@ -106,7 +106,7 @@ dist/assets/index-eLHUEOiz.js   425.58 kB â”‚ gzip: 116.61 kB
 
 ## 4. Operational Status Assessment
 
-- **ML Models Loading**: 100% functional (XGBoost Regressor, XGBoost Classifier, DBSCAN, K-Means + PCA, 2-Layer LSTM).
+- **ML Models Loading**: 100% functional (XGBoost Regressor, XGBoost Classifier, Hybrid K-Means & Statistical Surge Detector, K-Means + PCA, 2-Layer LSTM).
 - **Backend Endpoints**: 100% reachable on `http://localhost:8000`.
 - **Frontend Dashboard**: Builds in production mode with zero errors.
 - **Existing Errors**: None.

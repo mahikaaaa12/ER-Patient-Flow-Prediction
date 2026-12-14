@@ -1,60 +1,140 @@
 {
-  "audit_date": "2026-08-26",
+  "audit_date": "2026-12-07",
   "dataset": "ml_model/data/ER_dataset.csv",
-  "test_split": "80/20 Chronological Split (Train=7008, Held-Out Test=1752)",
+  "dataset_provenance": {
+    "origin_source": "UNKNOWN",
+    "empirical_nature": "SYNTHETIC / PROGRAMMATICALLY GENERATED",
+    "real_world_clinical_validation": false
+  },
+  "test_split": "80/20 Chronological Split (Train=7008, Synthetic Held-Out Test=1752) for Supervised; 1286-Window Holdout (lstm_test_results.csv) for LSTM",
   "total_records_evaluated": 8760,
   "models": {
     "crowding_model": {
       "type": "Supervised XGBoost Classifier",
       "artifact": "supervised/final_xgb_classifier.pkl",
       "target": "crowding_level",
-      "generalization_accuracy": 0.9669,
-      "weighted_f1": 0.97,
-      "status": "PASS",
-      "verdict": "READY"
+      "evaluation_scope": "synthetic_dataset_chronological_holdout",
+      "legacy_contaminated_accuracy": 0.9669,
+      "chronological_leak_free_xgb_accuracy": 0.9463,
+      "chronological_leak_free_xgb_macro_f1": 0.9405,
+      "chronological_leak_free_logistic_accuracy": 0.9509,
+      "chronological_leak_free_logistic_macro_f1": 0.9451,
+      "chronological_leak_free_rule_accuracy": 0.8961,
+      "random80_seed42_test_contamination_pct": 80.99,
+      "evaluation_report": "ml_model/XGBOOST_CROWDING_EVALUATION.md",
+      "leakage_caveat": "Target is 100% deterministic function of occupancy_percent and waiting_time_minutes; persisted artifact medians match random_state=42 80/20 split (80.99% overlap with chronological test). Clean Logistic Regression edges out clean XGBoost.",
+      "status": "WARNING",
+      "verdict": "RETAIN_WITH_DOCUMENTED_LIMITATIONS_OR_REPLACE_WITH_LOGISTIC"
     },
     "waiting_time_model": {
       "type": "Supervised XGBoost Regressor",
       "artifact": "supervised/final_xgb_regressor.pkl",
       "target": "waiting_time_minutes",
       "target_mean_offset": 43.35,
-      "generalization_mae": 3.82,
-      "generalization_rmse": 4.83,
-      "generalization_r2": 0.9788,
-      "within_5_min_pct": 70.49,
-      "within_10_min_pct": 95.83,
-      "status": "PASS",
-      "verdict": "READY"
+      "evaluation_scope": "synthetic_dataset_chronological_holdout",
+      "legacy_contaminated_mae": 3.8216,
+      "chronological_leak_free_xgb_mae": 4.161,
+      "chronological_leak_free_xgb_rmse": 5.338,
+      "chronological_leak_free_xgb_r2": 0.9741,
+      "chronological_leak_free_linear_clipped_mae": 4.006,
+      "chronological_leak_free_linear_clipped_r2": 0.976,
+      "chronological_leak_free_ridge_clipped_mae": 4.01,
+      "chronological_leak_free_within_5_min_pct": 66.15,
+      "random80_seed42_test_contamination_pct": 80.99,
+      "evaluation_report": "ml_model/XGBOOST_WAITING_TIME_EVALUATION.md",
+      "leakage_caveat": "Target follows a 5-variable synthetic linear formula clipped [5,240] plus Gaussian noise (~5 min std); persisted artifact trained on random_state=42 (80.99% overlap with chronological test) and requires hardcoded +43.35 runtime offset. Domain-clipped Linear/Ridge beats clean XGBoost.",
+      "status": "WARNING",
+      "verdict": "REPLACE_WITH_LINEAR_OR_RIDGE_OR_RETRAIN_CHRONOLOGICALLY"
     },
     "flow_pattern_model": {
       "type": "Unsupervised K-Means + PCA",
       "artifact": "unsupervised/kmeans_model.joblib",
       "clusters": 3,
+      "evaluation_scope": "in_sample_synthetic_dataset",
       "silhouette_score": 0.2895,
       "davies_bouldin_index": 1.1489,
+      "notes": "Fitted on all 8,760 rows of ER_dataset.csv.",
       "status": "PASS",
-      "verdict": "READY"
+      "verdict": "PROTOTYPE READY (SYNTHETIC ONLY)"
     },
     "high_demand_model": {
-      "type": "Unsupervised DBSCAN Anomaly",
+      "type": "4-State Hybrid K-Means Tail Distance + Diurnal Arrival Z-Score + Occupancy Risk Stratification (dbscan_params.json unused)",
       "artifact": "unsupervised/dbscan_params.json",
-      "historical_surge_detection_pct": 95.0,
-      "controlled_scenario_pass_pct": 100.0,
+      "evaluation_scope": "synthetic_dataset_chronological_holdout",
+      "legacy_backend_test_recall_pct": 100.0,
+      "legacy_backend_test_precision_pct": 1.82,
+      "legacy_backend_test_false_positives": 1080,
+      "calibrated_validation_precision_pct": 90.32,
+      "calibrated_validation_recall_pct": 90.32,
+      "calibrated_validation_f1": 0.9032,
+      "calibrated_test_precision_pct": 57.14,
+      "calibrated_test_recall_pct": 100.0,
+      "calibrated_test_f1": 0.7273,
+      "calibrated_test_specificity_pct": 99.13,
+      "calibrated_test_false_positives": 15,
+      "calibrated_test_pr_auc": 0.9951,
+      "calibrated_test_episodes_detected": "5/5",
+      "calibrated_test_mean_delay_hours": 0.0,
+      "evaluation_report": "ml_model/SURGE_DETECTION_EVALUATION.md",
       "status": "PASS",
-      "verdict": "READY"
+      "verdict": "PROTOTYPE READY (SYNTHETIC ONLY - 4-STATE CALIBRATED)"
     },
     "patient_volume_model": {
-      "type": "Deep Learning 2-Layer LSTM",
-      "artifact": "deep_learning/er_patient_arrival_lstm.keras",
-      "horizon_mae": {
-        "1h": 8.07,
-        "3h": 21.39,
-        "6h": 45.42,
-        "24h": 58.25
+      "type": "Statistical Direct Multi-Horizon Ridge Forecaster (Replaces Deprecated 2-Layer LSTM)",
+      "artifact": "deep_learning/statistical_direct_ridge.joblib",
+      "model_version": "2.0.0",
+      "legacy_deprecated_artifact": "deep_learning/er_patient_arrival_lstm.keras",
+      "evaluation_scope": "synthetic_dataset_holdout",
+      "statistical_direct_ridge_mae": {
+        "1h": 3.49,
+        "3h": 6.59,
+        "6h": 9.85,
+        "24h": 29.53
       },
-      "status": "WARNING",
-      "verdict": "READY WITH WARNINGS",
-      "notes": "Outperforms persistence baseline by 3.3x at 24h horizon."
+      "statistical_direct_ridge_rmse": {
+        "1h": 4.96,
+        "3h": 10.88,
+        "6h": 16.91,
+        "24h": 45.83
+      },
+      "statistical_direct_ridge_24h_bias": -13.31,
+      "statistical_direct_ridge_high_arrival_1h_mae": 6.28,
+      "legacy_lstm_train_aligned_mae": {
+        "1h": 3.41,
+        "3h": 6.51,
+        "6h": 10.79,
+        "24h": 34.16
+      },
+      "legacy_lstm_prod_runtime_mae": {
+        "1h": 4.41,
+        "3h": 9.52,
+        "6h": 15.27,
+        "24h": 34.65
+      },
+      "legacy_lstm_prod_runtime_24h_bias": -29.26,
+      "seasonal_naive_168h_mae": {
+        "1h": 4.34,
+        "3h": 8.34,
+        "6h": 13.19,
+        "24h": 36.25
+      },
+      "horizon_mae": {
+        "1h": 3.49,
+        "3h": 6.59,
+        "6h": 9.85,
+        "24h": 29.53
+      },
+      "horizon_rmse": {
+        "1h": 4.96,
+        "3h": 10.88,
+        "6h": 16.91,
+        "24h": 45.83
+      },
+      "1h_mape_pct": 21.14,
+      "active_production_model": "statistical_direct_ridge",
+      "status": "PASS",
+      "verdict": "PROTOTYPE READY (SYNTHETIC ONLY - LSTM REPLACED)",
+      "notes": "Replaced deprecated 2-Layer LSTM in production after rigorous Phase 3 chronological comparison (N=1,236, purge=24h). Point model fits strictly on Train+Validation so Calibration (N=816) remains out-of-sample for normalized split-conformal intervals. Statistical Direct Ridge beats production LSTM across all horizons (1h/3h/6h/24h MAE) and during High-Arrival (>=P90) surges (6.28 vs 9.94 MAE). 7d and 30d extrapolated rollouts remain unvalidated."
     }
   }
 }

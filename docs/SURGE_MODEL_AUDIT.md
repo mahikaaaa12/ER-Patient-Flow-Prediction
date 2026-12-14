@@ -8,11 +8,17 @@
 
 ## Executive Summary
 
-An audit of the ERFlow surge detection implementation revealed a discrepancy between the system documentation/naming and the actual production execution:
+An audit of the ERFlow surge detection implementation established that **no fitted DBSCAN estimator exists or runs in production**:
 
-- **Documented System Name**: Unsupervised DBSCAN Density Anomaly Detector.
-- **Actual Production Execution**: A **hybrid operational anomaly detector** combining Euclidean distance to fitted **K-Means cluster centroids** (`kmeans_model.joblib`) with **Z-score parametric statistical thresholds** ($>1.96\sigma$) and **clinical occupancy rules** ($>85-88\%$).
-- **Status of DBSCAN Artifact**: Only a hyperparameter metadata file ([`ml_model/unsupervised/dbscan_params.json`](file:///d:/Downloads/erflow_project/ml_model/unsupervised/dbscan_params.json)) is saved. No serialized, fitted `scikit-learn` DBSCAN estimator exists in the repository.
+- **Canonical Detector Name**: **Hybrid K-Means and Statistical Surge Detector** (`high_demand_model`).
+- **Actual Production Execution**: Combines three distinct, non-DBSCAN detection signals:
+  1. **Cluster-based anomaly signal**: Euclidean distance to nearest fitted K-Means centroid (`kmeans_model.joblib`, threshold `> 1.4`) on `StandardScaler`-normalized 6-feature state (`unsupervised_scaler.joblib`).
+  2. **Statistical anomaly signal**: Diurnal arrival-rate baseline comparison (`arrival_rate > 1.3 * normal_max`, where `normal_max` is `22` pts/hr for `08:00–21:00` and `14` pts/hr off-peak) in the backend service, or arrival Z-score (`> 1.96 sigma`) in the chatbot adapter.
+  3. **Operational threshold violation**: Bed occupancy saturation check (`occupancy_percent > 88.0%` in backend, `> 85.0%` in chatbot adapter).
+- **Status of DBSCAN (`ml_model/unsupervised/dbscan_params.json`)**:
+  - **Trained?** No fitted `scikit-learn` `DBSCAN` estimator exists anywhere in the repository.
+  - **Persisted as an artifact?** Only a static 12-line hyperparameter metadata JSON (`eps: 0.8`, `min_samples: 10`, and 6 feature names) exists at [`ml_model/unsupervised/dbscan_params.json`](file:///d:/Downloads/erflow_project/ml_model/unsupervised/dbscan_params.json) and `backend/artifacts/unsupervised/dbscan_params.json`.
+  - **Loaded / Used at inference?** `eps` and `min_samples` are **never evaluated** during inference in either backend or chatbot paths. All misleading `"DBSCAN Density Clustering"`, `"Unsupervised DBSCAN Anomaly Engine"`, `"Isolation Forest"`, and fabricated UI hyperparameter claims (`eps = 0.5 | min_samples = 5`) have been removed and replaced with transparent signal attribution.
 
 ---
 
@@ -91,11 +97,11 @@ A `"ANOMALOUS SURGE DETECTED"` result means that current emergency room operatio
 ## 5. Recommended Implementation Options
 
 ### Option A: Implement Genuine Out-of-Sample DBSCAN Anomaly Detection
-- **Approach**: Load the baseline dataset (`ER_dataset.csv`), fit `DBSCAN(eps=0.8, min_samples=10)` on `X_scaled`, and store core sample vectors. For new inference samples, compute distance to nearest core sample: if $\min \| \mathbf{X}_{\text{new}} - \mathbf{X}_{\text{core}} \| > \epsilon$, classify as anomaly (noise point).
+- **Approach**: Load the synthetic reference dataset (`ER_dataset.csv`), fit `DBSCAN(eps=0.8, min_samples=10)` on `X_scaled`, and store core sample vectors. For new inference samples, compute distance to nearest core sample: if $\min \| \mathbf{X}_{\text{new}} - \mathbf{X}_{\text{core}} \| > \epsilon$, classify as anomaly (noise point).
 - **Pros**: Matches exact mathematical definition of DBSCAN anomaly detection.
 - **Cons**: Requires loading core samples during inference; sensitive to scaling.
 
-### Option B (RECOMMENDED): Reframe System as "Hybrid Operational Surge & Anomaly Detector"
-- **Approach**: Maintain the existing, highly reliable K-Means centroid distance + statistical Z-score threshold pipeline, and update documentation and model labels to **"Hybrid K-Means & Statistical Anomaly Detector"**.
-- **Pros**: Requires zero architectural changes; preserve 100% test suite compatibility; accurately reflects actual production execution.
-- **Cons**: Requires documentation update.
+### Option B (IMPLEMENTED): Standardized on "Hybrid K-Means and Statistical Surge Detector"
+- **Implementation Summary**:
+  - Adopted **`Hybrid K-Means and Statistical Surge Detector`** as the canonical detector `model_name` across backend inference (`backend/services/unsupervised_service.py`), monitoring (`monitoring_service.py`), orchestrator (`orchestrator_service.py`), recommendation engine (`recommendation_engine.py`), action queue (`action_queue_service.py`), chatbot adapters (`chatbot/app/ml_service/model_adapters.py`), knowledge base, and frontend dashboard (`SurgeDetection.jsx`, `ModelStatusCard.jsx`, `ModelMonitoring.jsx`, `reportParser.js`, `ERContext.jsx`).
+  - Added explicit signal decomposition (`triggered_signals` and `signals`) distinguishing **`cluster_anomaly`**, **`statistical_anomaly`**, **`operational_threshold`**, and final **`is_surge`** classification, and propagated exact contributing signals into `RecommendationAction.contributing_signals` and `ActionItem.contributing_signals`.

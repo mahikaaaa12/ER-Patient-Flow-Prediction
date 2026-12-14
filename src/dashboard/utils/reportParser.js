@@ -223,7 +223,7 @@ export function parseOperationalReport({
       knowledge: null,
       markdownBody: null,
       limitations: {
-        models: ["XGBoost Regressor", "XGBoost Classifier", "2-Layer LSTM Forecaster", "DBSCAN Surge Detector", "K-Means"],
+        models: ["XGBoost Regressor", "XGBoost Classifier", "2-Layer LSTM Forecaster", "Hybrid K-Means & Statistical Surge Detector", "K-Means"],
         stale: false,
         note: "Operational command heuristics synthesize real outputs from all 5 ML models.",
       },
@@ -407,7 +407,7 @@ export function parseOperationalReport({
       timestamp: formattedTime,
       summary: {
         headline: statusText,
-        text: safeText || (isSurge ? "Unsupervised DBSCAN anomaly clustering has identified an anomalous influx pattern relative to expected baseline volume." : "Telemetry indicates arrival velocity is consistent with typical seasonal patterns."),
+        text: safeText || (isSurge ? "Hybrid K-Means cluster deviation and statistical arrival thresholds have flagged an anomalous influx pattern relative to expected baseline volume." : "Telemetry indicates arrival velocity and operational cluster distance are within normal limits."),
       },
       metrics,
       findings: isSurge
@@ -451,15 +451,15 @@ export function parseOperationalReport({
       forecast: {
         horizon: payload?.window || "Next 3 Hours",
         trajectory: isSurge ? "Surge Volume Expected" : "Stable Flow",
-        model: payload?.adapter || "Operational Surge & DBSCAN Anomaly Detector",
-        indicator: "Unsupervised spatial density anomaly detection",
+        model: payload?.adapter || "Hybrid K-Means and Statistical Surge Detector",
+        indicator: "Hybrid cluster distance, arrival statistics & occupancy thresholds",
       },
       knowledge: null,
       markdownBody: null,
       limitations: {
-        models: ["DBSCAN Unsupervised Clustering", "Surge Anomaly Detector"],
+        models: ["Hybrid K-Means and Statistical Surge Detector", "K-Means Operational Baseline"],
         stale: false,
-        note: "Anomaly detection flags sudden spatial clustering in arrival velocity.",
+        note: "Surge detection combines K-Means cluster distance, statistical arrival deviation, and occupancy thresholds.",
       },
     };
   }
@@ -606,7 +606,7 @@ export function parseOperationalReport({
       forecast: {
         horizon: "Next 3 to 6 Hours",
         trajectory: "Elevated Demand & Crowding State",
-        model: "Multi-Model Consensus (LSTM + XGBoost + DBSCAN)",
+        model: "Multi-Model Consensus (LSTM + XGBoost + Hybrid Surge Detector)",
         indicator: "Aggregated telemetry synthesis",
       },
       knowledge: null,

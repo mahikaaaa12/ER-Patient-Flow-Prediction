@@ -9,24 +9,29 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Server,
+  Shield,
   TrendingUp,
+  UserCog,
   Waves,
   X,
   Zap,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 
 export const NAV_ITEMS = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/dashboard/orchestrator", label: "Operations Command Center", icon: Zap },
-  { to: "/dashboard/forecast", label: "Patient Forecast", icon: TrendingUp },
-  { to: "/dashboard/waiting-time", label: "Waiting Time", icon: Clock },
-  { to: "/dashboard/crowding-risk", label: "Crowding Risk", icon: AlertTriangle },
-  { to: "/dashboard/flow-patterns", label: "Flow Patterns", icon: Activity },
-  { to: "/dashboard/surge-detection", label: "Surge Detection", icon: Waves },
-  { to: "/dashboard/scenario-simulator", label: "Scenario Simulator", icon: Zap },
-  { to: "/dashboard/monitoring", label: "Model Monitoring", icon: Server },
-  { to: "/dashboard/reports", label: "Operations Reports", icon: FileText },
-  { to: "/dashboard/ai-assistant", label: "Operations Assistant", icon: Bot },
+  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true, requiredPermission: "dashboard:view" },
+  { to: "/dashboard/orchestrator", label: "Operations Command Center", icon: Zap, requiredPermission: "action_queue:view" },
+  { to: "/dashboard/forecast", label: "Patient Forecast", icon: TrendingUp, requiredPermission: "forecast:view" },
+  { to: "/dashboard/waiting-time", label: "Waiting Time", icon: Clock, requiredPermission: "predictions:read" },
+  { to: "/dashboard/crowding-risk", label: "Crowding Risk", icon: AlertTriangle, requiredPermission: "predictions:read" },
+  { to: "/dashboard/flow-patterns", label: "Flow Patterns", icon: Activity, requiredPermission: "flow_patterns:view" },
+  { to: "/dashboard/surge-detection", label: "Surge Detection", icon: Waves, requiredPermission: "surge:view" },
+  { to: "/dashboard/scenario-simulator", label: "Scenario Simulator", icon: Zap, requiredPermission: "simulator:use" },
+  { to: "/dashboard/monitoring", label: "Model Monitoring", icon: Server, requiredAnyPermissions: ["monitoring:view", "monitoring:admin_view"] },
+  { to: "/dashboard/reports", label: "Operations Reports", icon: FileText, requiredPermission: "reports:view" },
+  { to: "/dashboard/ai-assistant", label: "Operations Assistant", icon: Bot, requiredPermission: "chatbot:access" },
+  { to: "/dashboard/users", label: "User Management", icon: UserCog, requiredPermission: "users:manage" },
+  { to: "/dashboard/admin", label: "Facility & Access", icon: Shield, requiredAnyPermissions: ["facilities:configure", "system_settings:manage", "monitoring:admin_view", "users:manage"] },
 ];
 
 function Logo({ collapsed }) {
@@ -48,9 +53,17 @@ function Logo({ collapsed }) {
 }
 
 function NavItems({ collapsed, onNavigate }) {
+  const { hasPermission, hasAnyPermission } = useAuth();
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    if (item.requiredPermission && !hasPermission(item.requiredPermission)) return false;
+    if (item.requiredAnyPermissions && !hasAnyPermission(item.requiredAnyPermissions)) return false;
+    return true;
+  });
+
   return (
+    <nav aria-label="Primary navigation">
     <ul className="flex flex-col gap-1">
-      {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+      {visibleItems.map(({ to, label, icon: Icon, end }) => (
         <li key={to}>
           <NavLink
             to={to}
@@ -58,7 +71,7 @@ function NavItems({ collapsed, onNavigate }) {
             onClick={onNavigate}
             title={collapsed ? label : undefined}
             className={({ isActive }) =>
-              `group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
+              `group flex min-h-[42px] lg:min-h-0 items-center gap-2.5 rounded-md px-2.5 py-2.5 lg:py-2 text-[13.5px] font-medium transition-colors ${
                 collapsed ? "justify-center" : ""
               } ${
                 isActive
@@ -86,6 +99,7 @@ function NavItems({ collapsed, onNavigate }) {
         </li>
       ))}
     </ul>
+    </nav>
   );
 }
 
@@ -93,7 +107,7 @@ function NavItems({ collapsed, onNavigate }) {
 export function DesktopSidebar({ collapsed, onToggleCollapsed }) {
   return (
     <aside
-      className={`sticky top-0 hidden h-svh shrink-0 flex-col justify-between border-r border-white/10 bg-navy px-2.5 py-4 transition-[width] duration-200 lg:flex ${
+      className={`sticky top-0 hidden h-svh shrink-0 flex-col justify-between overflow-y-auto border-r border-white/10 bg-navy px-2.5 py-4 transition-[width] duration-200 lg:flex ${
         collapsed ? "w-[72px]" : "w-60"
       }`}
     >
@@ -138,10 +152,12 @@ export function MobileSidebar({ open, onClose }) {
         aria-hidden="true"
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-svh w-64 max-w-[82vw] flex-col justify-between bg-navy px-3 py-4 shadow-lift transition-transform duration-200 lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-svh w-64 max-w-[85vw] flex-col justify-between overflow-y-auto bg-navy px-3 py-4 shadow-lift transition-transform duration-200 lg:hidden ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-hidden={!open}
+        inert={!open}
+        aria-label="Mobile primary navigation"
       >
         <div>
           <div className="mb-5 flex items-center justify-between px-1">
@@ -150,9 +166,9 @@ export function MobileSidebar({ open, onClose }) {
               type="button"
               onClick={onClose}
               aria-label="Close menu"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-md text-white/75 hover:bg-white/10 hover:text-white"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
           <NavItems collapsed={false} onNavigate={onClose} />

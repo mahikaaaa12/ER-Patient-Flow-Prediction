@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from .hospital_state import HospitalState
 
 
 class WorkloadFactor(BaseModel):
@@ -62,6 +63,7 @@ class RecommendationAction(BaseModel):
     required_approvals: List[str] = Field(default_factory=list, description="Clinical or operational authorizations required before action")
     action_status: Optional[str] = Field(default="NEW", description="Current workflow state: NEW | ACKNOWLEDGED | MONITORING | COMPLETED")
     contributing_models: List[str] = Field(default_factory=list, description="ML models that directly contributed to this recommendation")
+    contributing_signals: List[str] = Field(default_factory=list, description="Distinct signal identifiers (model/statistical/threshold) that contributed to this recommendation")
     contributing_fields: List[str] = Field(default_factory=list, description="Telemetry and prediction fields that contributed")
     source_prediction: Optional[str] = Field(None, description="Primary source model or telemetry signal that initiated this recommendation")
     priority_score: float = Field(50.0, description="Calculated 0-100 deterministic priority ranking score")
@@ -96,25 +98,60 @@ class OrchestratorRequest(BaseModel):
         description="Optional snapshot of operational variables. Uses default ER state if omitted."
     )
 
+    @model_validator(mode="after")
+    def validate_hospital_state_payload(self) -> "OrchestratorRequest":
+        if self.hospital_state is not None:
+            HospitalState(**self.hospital_state)
+        return self
+
 
 class OrchestratorAnalysisRequest(BaseModel):
     """
     Flexible request payload accepting either flat HospitalState fields,
     nested hospital_state dictionary, and optional latest pre-computed ML predictions.
     """
-    occupancy_percent: Optional[float] = None
-    patients_waiting: Optional[float] = None
-    available_beds: Optional[float] = None
-    arrival_rate: Optional[float] = None
-    available_doctors: Optional[float] = None
-    available_nurses: Optional[float] = None
-    severity_level: Optional[float] = None
-    hour_of_day: Optional[int] = None
-    day_of_week: Optional[int] = None
-    month: Optional[int] = None
+    occupancy_percent: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    patients_waiting: Optional[float] = Field(default=None, ge=0.0)
+    available_beds: Optional[float] = Field(default=None, ge=0.0)
+    total_beds: Optional[float] = Field(default=None, gt=0.0)
+    arrival_rate: Optional[float] = Field(default=None, ge=0.0)
+    available_doctors: Optional[float] = Field(default=None, ge=0.0)
+    available_nurses: Optional[float] = Field(default=None, ge=0.0)
+    severity_level: Optional[float] = Field(default=None)
+    facility_id: Optional[str] = Field(default=None, max_length=64)
+    hour_of_day: Optional[int] = Field(default=None, ge=0, le=23)
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    month: Optional[int] = Field(default=None, ge=1, le=12)
 
     hospital_state: Optional[Dict[str, Any]] = None
     predictions: Optional[Dict[str, Any]] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_explicit_null_flat_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        for key in (
+            "occupancy_percent", "patients_waiting", "available_beds", "total_beds",
+            "arrival_rate", "available_doctors", "available_nurses",
+            "severity_level", "hour_of_day", "day_of_week", "month",
+        ):
+            if key in data and data[key] is None and "hospital_state" not in data:
+                raise ValueError(f"Field '{key}' cannot be null.")
+        return data
+
+    @model_validator(mode="after")
+    def _validate_resolved_hospital_state(self) -> "OrchestratorAnalysisRequest":
+        if self.hospital_state is not None:
+            HospitalState(**self.hospital_state)
+        else:
+            flat = {
+                k: v for k, v in self.model_dump().items()
+                if v is not None and k not in ("hospital_state", "predictions")
+            }
+            if flat:
+                HospitalState(**flat)
+        return self
 
 
 class OrchestratorResponse(BaseModel):

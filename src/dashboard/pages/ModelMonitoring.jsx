@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -14,25 +14,43 @@ import {
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import ModelBadge from "../components/ModelBadge";
+import ModelStatus from "../components/ModelStatus";
+import ModelInfoPanel from "../components/ModelInfoPanel";
 import StatusBadge from "../components/StatusBadge";
 import MetricCard from "../components/MetricCard";
 import OperationalStatusBanner from "../components/OperationalStatusBanner";
 import { erflowApi } from "../../services/api";
+import { isAbortError } from "../../services/apiError";
 import { useMode } from "../../context/ModeContext";
+import { useModelMetadata } from "../../context/ModelMetadataContext";
+import { MODEL_HEALTH_STATUS, resolveAuthoritativeModelHealth } from "../utils/modelStatus";
 
 export default function ModelMonitoring() {
   const { isRealMode, isDemoMode } = useMode();
+  const { getModelInfo } = useModelMetadata();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const controllerRef = useRef(null);
+  const activeModeRef = useRef(isRealMode);
+  activeModeRef.current = isRealMode;
 
   async function fetchReport() {
+    if (controllerRef.current) {
+      controllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const dispatchedMode = isRealMode;
+
     setLoading(true);
     setError(null);
     try {
-      if (isRealMode) {
-        const res = await erflowApi.getMonitoringReport();
-        setData(res);
+      if (dispatchedMode) {
+        const res = await erflowApi.getMonitoringReport({ signal: controller.signal });
+        if (!controller.signal.aborted && activeModeRef.current === true) {
+          setData(res);
+        }
       } else {
         // Synthetic Demo Telemetry Data
         setData({
@@ -60,7 +78,7 @@ export default function ModelMonitoring() {
               drift_info: { drift_status: "Normal", message: "Input features within baseline bounds." },
             },
             high_demand_model: {
-              model_name: "Operational Surge Anomaly Detector",
+              model_name: "Hybrid K-Means and Statistical Surge Detector",
               status: "online",
               last_latency_ms: 12.0,
               avg_latency_ms: 13.4,
@@ -82,7 +100,7 @@ export default function ModelMonitoring() {
               drift_info: { drift_status: "Monitoring baseline unavailable", message: "Insufficient inference history (<5 samples)." },
             },
             patient_volume_model: {
-              model_name: "Deep Learning LSTM",
+              model_name: "Statistical Direct Ridge Forecaster",
               status: "online",
               last_latency_ms: 45.1,
               avg_latency_ms: 48.6,
@@ -97,23 +115,41 @@ export default function ModelMonitoring() {
         });
       }
     } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted || activeModeRef.current !== dispatchedMode) {
+        return;
+      }
       console.warn("Monitoring telemetry fetch failed:", err.message);
-      setError("Monitoring service offline — unable to retrieve telemetry payload.");
+      setError(err?.message || "Monitoring service offline — unable to retrieve telemetry payload.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && activeModeRef.current === dispatchedMode) {
+        setLoading(false);
+      }
     }
   }
 
   useEffect(() => {
     fetchReport();
     const interval = setInterval(fetchReport, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (controllerRef.current) {
+        controllerRef.current.abort();
+      }
+    };
   }, [isRealMode]);
 
   const models = data?.models ? Object.values(data.models) : [];
   const alerts = data?.alerts || [];
 
-  const onlineCount = models.filter((m) => m.status === "online").length;
+  const availableCount = models.filter((m) =>
+    resolveAuthoritativeModelHealth({
+      backendHealthStatus: m.health_status,
+      manifestVerified: m.manifest_verified,
+      sha256Verified: m.sha256_verified,
+      validationStatus: m.validation_status,
+      isDemoMode,
+    }) === MODEL_HEALTH_STATUS.AVAILABLE
+  ).length;
   const avgLatency = models.length > 0
     ? Math.round(models.reduce((acc, m) => acc + (m.avg_latency_ms || m.last_latency_ms || 0), 0) / models.length)
     : 0;
@@ -122,16 +158,6 @@ export default function ModelMonitoring() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Demo Mode Notice */}
-      {isDemoMode && (
-        <div className="flex items-center justify-between rounded-lg border border-amber/40 bg-amber-tint px-4 py-3 text-[13px] text-amber-dark">
-          <div className="flex items-center gap-2 font-medium">
-            <span className="rounded bg-amber px-2 py-0.5 text-[11px] font-bold text-white uppercase">DEMO MODE</span>
-            <span>Displaying synthetic telemetry metrics. Switch to REAL ML MODE in the header for live backend model monitoring.</span>
-          </div>
-        </div>
-      )}
-
       <PageHeader
         section="SYSTEM HEALTH"
         title="Model Health & Telemetry"
@@ -162,11 +188,17 @@ export default function ModelMonitoring() {
       {/* SUMMARY METRICS PILLARS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
-          title="Active Model Status"
-          value={`${onlineCount} / ${models.length || 5} Online`}
-          change={onlineCount === 5 ? "100% Operational" : "Degraded State"}
+          title="Authoritative Model Health"
+          value={isDemoMode ? "DEMO Simulation" : `${availableCount} / ${models.length || 5} Available`}
+          change={
+            isDemoMode
+              ? "Production ML health requires REAL mode"
+              : availableCount === 5
+              ? "Manifest verified & serving"
+              : "Check degraded / unavailable models"
+          }
           icon={Server}
-          tone={onlineCount === 5 ? "teal" : "amber"}
+          tone={isDemoMode ? "amber" : availableCount === 5 ? "teal" : "amber"}
         />
         <MetricCard
           title="Average Latency"
@@ -225,8 +257,8 @@ export default function ModelMonitoring() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-[13px]">
+        <div className="-mx-2 overflow-x-auto px-2">
+          <table className="min-w-[680px] w-full text-left border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-border text-navy-soft text-[11.5px] font-bold uppercase tracking-wider">
                 <th className="py-3 px-3">Model Name</th>
@@ -240,20 +272,30 @@ export default function ModelMonitoring() {
             </thead>
             <tbody className="divide-y divide-border">
               {models.map((m, idx) => {
-                const isOnline = m.status === "online";
+                const info = getModelInfo(m.model_key, { predictionPayload: m });
+                const effectiveHealth = isRealMode
+                  ? m.health_status || info.healthStatus
+                  : MODEL_HEALTH_STATUS.UNKNOWN;
                 const driftText = m.drift_info?.drift_status || "Monitoring baseline unavailable";
                 const hasDrift = m.drift_info?.has_drift;
                 return (
                   <tr key={idx} className="hover:bg-bg/50 transition-colors">
                     <td className="py-3.5 px-3">
                       <p className="font-bold text-navy">{m.model_name}</p>
-                      <p className="font-mono text-[11px] text-navy-muted">{m.model_key}</p>
+                      <p className="font-mono text-[11px] text-navy-muted">
+                        {m.model_key} • {m.model_version || m.version ? `v${String(m.model_version || m.version).replace(/^v/i, "")}` : "Version unknown"}
+                      </p>
+                      {m.validation_status && (
+                        <p className="text-[10.5px] text-navy-soft mt-0.5">{m.validation_status}</p>
+                      )}
                     </td>
                     <td className="py-3.5 px-3">
-                      <span className={`inline-flex items-center gap-1.5 font-bold ${isOnline ? "text-teal" : "text-red"}`}>
-                        <span className={`h-2 w-2 rounded-full ${isOnline ? "bg-teal" : "bg-red"}`} />
-                        {isOnline ? "Online" : "Offline"}
-                      </span>
+                      <ModelStatus
+                        healthStatus={effectiveHealth}
+                        modelVersion={m.model_version || m.version}
+                        versionMismatch={info.versionMismatch}
+                        isDemoMode={isDemoMode}
+                      />
                     </td>
                     <td className="py-3.5 px-3 font-mono font-bold text-navy">
                       {m.last_latency_ms ? `${m.last_latency_ms} ms` : "—"}
@@ -286,6 +328,23 @@ export default function ModelMonitoring() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* MANIFEST & PROVENANCE INSPECTOR */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <FileCheck className="h-4 w-4 text-blue" />
+          <h3 className="text-[13px] font-bold uppercase tracking-wider text-navy">
+            Model Artifact Manifest & Evaluation Traceability
+          </h3>
+        </div>
+        {["patient_volume_model", "waiting_time_model", "crowding_model", "flow_pattern_model", "high_demand_model"].map((mKey) => (
+          <ModelInfoPanel
+            key={mKey}
+            modelKey={mKey}
+            predictionPayload={data?.models?.[mKey] || null}
+          />
+        ))}
       </div>
     </div>
   );

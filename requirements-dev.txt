@@ -1,0 +1,6 @@
+# ERFlow Development & Full Verification Dependencies
+# Installs both services' production dependencies plus test runner tooling.
+
+-r backend/requirements.txt
+-r chatbot/requirements.txt
+pytest==9.1.1

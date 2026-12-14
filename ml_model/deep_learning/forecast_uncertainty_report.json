@@ -1,0 +1,2245 @@
+{
+  "report_version": "1.0.0",
+  "generated_at_utc": "2026-12-09T04:34:08.065018+00:00",
+  "random_seed": 42,
+  "model_under_calibration": {
+    "model_id": "patient_volume_ridge",
+    "model_name": "Statistical Direct Ridge Forecaster",
+    "selected_alphas_on_validation": {
+      "1h": 50.0,
+      "3h": 10.0,
+      "6h": 1.0,
+      "24h": 1000.0
+    }
+  },
+  "dataset": {
+    "path": "ml_model/data/ER_dataset.csv",
+    "sha256": "ab148dc24573e40b01513eb9adac50ac45ec189933404fe06bfc5f2883d34fbc",
+    "provenance": "UNKNOWN / Empirically Synthetic (not real-world EHR data)"
+  },
+  "chronological_isolation": {
+    "point_model_fit_rows": 6277,
+    "point_model_fit_range": [
+      335,
+      6635
+    ],
+    "calibration_rows_unseen_by_model": 816,
+    "calibration_range": [
+      6660,
+      7475
+    ],
+    "calibration_timestamps": [
+      "2024-10-04 12:00:00",
+      "2024-11-07 11:00:00"
+    ],
+    "final_untouched_test_rows": 1236,
+    "final_test_range": [
+      7500,
+      8735
+    ],
+    "purge_gap_hours": 24,
+    "high_arrival_p90_threshold": 30.0,
+    "low_arrival_p10_threshold": 7.0
+  },
+  "holdout_point_metrics_train_val_fit": {
+    "1h": {
+      "mae": 3.49,
+      "rmse": 4.96,
+      "mape_pct": 21.14,
+      "smape_pct": 19.71,
+      "bias": -0.45
+    },
+    "3h": {
+      "mae": 6.59,
+      "rmse": 10.88,
+      "mape_pct": 11.97,
+      "smape_pct": 11.96,
+      "bias": -1.48
+    },
+    "6h": {
+      "mae": 9.85,
+      "rmse": 16.91,
+      "mape_pct": 8.52,
+      "smape_pct": 8.65,
+      "bias": -2.83
+    },
+    "24h": {
+      "mae": 29.53,
+      "rmse": 45.83,
+      "mape_pct": 5.81,
+      "smape_pct": 6.04,
+      "bias": -13.31
+    }
+  },
+  "calibration_residual_heteroscedasticity": {
+    "1h": {
+      "residual_mean": 0.22,
+      "residual_std": 6.902,
+      "std_low_predicted_vol": 3.51,
+      "std_high_predicted_vol": 10.45,
+      "abs_residual_vs_pred_corr": 0.3606,
+      "abs_residual_vs_pred_pvalue": 1.83e-26,
+      "abs_residual_vs_occupancy_corr": 0.2152,
+      "abs_residual_vs_occupancy_pvalue": 5.223e-10,
+      "levene_pvalue_volume_terciles": 8.111e-14,
+      "levene_pvalue_peak_vs_offpeak": 0.0007794,
+      "levene_pvalue_hour_of_day": 1.058e-07,
+      "levene_pvalue_day_of_week": 3.767e-05
+    },
+    "3h": {
+      "residual_mean": 0.834,
+      "residual_std": 17.279,
+      "std_low_predicted_vol": 8.23,
+      "std_high_predicted_vol": 26.96,
+      "abs_residual_vs_pred_corr": 0.3018,
+      "abs_residual_vs_pred_pvalue": 1.201e-18,
+      "abs_residual_vs_occupancy_corr": 0.1694,
+      "abs_residual_vs_occupancy_pvalue": 1.137e-06,
+      "levene_pvalue_volume_terciles": 1.194e-12,
+      "levene_pvalue_peak_vs_offpeak": 2.303e-05,
+      "levene_pvalue_hour_of_day": 1.119e-06,
+      "levene_pvalue_day_of_week": 7.754e-07
+    },
+    "6h": {
+      "residual_mean": 1.74,
+      "residual_std": 27.957,
+      "std_low_predicted_vol": 13.8,
+      "std_high_predicted_vol": 40.6,
+      "abs_residual_vs_pred_corr": 0.1913,
+      "abs_residual_vs_pred_pvalue": 3.655e-08,
+      "abs_residual_vs_occupancy_corr": 0.1155,
+      "abs_residual_vs_occupancy_pvalue": 0.0009506,
+      "levene_pvalue_volume_terciles": 1.27e-06,
+      "levene_pvalue_peak_vs_offpeak": 0.0001576,
+      "levene_pvalue_hour_of_day": 0.03322,
+      "levene_pvalue_day_of_week": 2.101e-11
+    },
+    "24h": {
+      "residual_mean": 2.842,
+      "residual_std": 62.882,
+      "std_low_predicted_vol": 39.67,
+      "std_high_predicted_vol": 50.51,
+      "abs_residual_vs_pred_corr": 0.1043,
+      "abs_residual_vs_pred_pvalue": 0.002848,
+      "abs_residual_vs_occupancy_corr": -0.0045,
+      "abs_residual_vs_occupancy_pvalue": 0.8971,
+      "levene_pvalue_volume_terciles": 1.206e-19,
+      "levene_pvalue_peak_vs_offpeak": 0.2384,
+      "levene_pvalue_hour_of_day": 1.0,
+      "levene_pvalue_day_of_week": 1.443e-25
+    }
+  },
+  "calibration_spec": {
+    "method": "normalized_split_conformal",
+    "calibration_sample_count": 816,
+    "min_required_samples": 30,
+    "coverage_levels": [
+      0.8,
+      0.9,
+      0.95
+    ],
+    "quantiles_by_level": {
+      "80%": {
+        "nominal_coverage": 0.8,
+        "conformal_quantile_level": 0.801471,
+        "cumulative": {
+          "1h": {
+            "q_norm_sqrt": 1.357548,
+            "q_sym_abs": 5.3258,
+            "residual_mean": 0.2198,
+            "residual_std": 6.9016,
+            "holdout_empirical_coverage": 0.8447,
+            "holdout_high_arrival_coverage": 0.7617,
+            "holdout_average_width": 11.71,
+            "holdout_interval_score": 15.8
+          },
+          "3h": {
+            "q_norm_sqrt": 1.572801,
+            "q_sym_abs": 11.2183,
+            "residual_mean": 0.8336,
+            "residual_std": 17.2788,
+            "holdout_empirical_coverage": 0.8714,
+            "holdout_high_arrival_coverage": 0.829,
+            "holdout_average_width": 23.56,
+            "holdout_interval_score": 33.96
+          },
+          "6h": {
+            "q_norm_sqrt": 1.725606,
+            "q_sym_abs": 16.7919,
+            "residual_mean": 1.74,
+            "residual_std": 27.957,
+            "holdout_empirical_coverage": 0.8997,
+            "holdout_high_arrival_coverage": 0.8601,
+            "holdout_average_width": 36.75,
+            "holdout_interval_score": 53.26
+          },
+          "24h": {
+            "q_norm_sqrt": 3.113361,
+            "q_sym_abs": 64.5336,
+            "residual_mean": 2.842,
+            "residual_std": 62.8823,
+            "holdout_empirical_coverage": 0.9312,
+            "holdout_high_arrival_coverage": 0.886,
+            "holdout_average_width": 133.87,
+            "holdout_interval_score": 177.91
+          }
+        },
+        "hourly_steps": {}
+      },
+      "90%": {
+        "nominal_coverage": 0.9,
+        "conformal_quantile_level": 0.901961,
+        "cumulative": {
+          "1h": {
+            "q_norm_sqrt": 1.815071,
+            "q_sym_abs": 7.1493,
+            "residual_mean": 0.2198,
+            "residual_std": 6.9016,
+            "holdout_empirical_coverage": 0.9515,
+            "holdout_high_arrival_coverage": 0.8808,
+            "holdout_average_width": 15.66,
+            "holdout_interval_score": 20.11
+          },
+          "3h": {
+            "q_norm_sqrt": 2.226737,
+            "q_sym_abs": 15.8132,
+            "residual_mean": 0.8336,
+            "residual_std": 17.2788,
+            "holdout_empirical_coverage": 0.9523,
+            "holdout_high_arrival_coverage": 0.9119,
+            "holdout_average_width": 33.35,
+            "holdout_interval_score": 46.75
+          },
+          "6h": {
+            "q_norm_sqrt": 2.449707,
+            "q_sym_abs": 24.2511,
+            "residual_mean": 1.74,
+            "residual_std": 27.957,
+            "holdout_empirical_coverage": 0.9636,
+            "holdout_high_arrival_coverage": 0.9223,
+            "holdout_average_width": 52.17,
+            "holdout_interval_score": 75.95
+          },
+          "24h": {
+            "q_norm_sqrt": 4.544233,
+            "q_sym_abs": 96.1348,
+            "residual_mean": 2.842,
+            "residual_std": 62.8823,
+            "holdout_empirical_coverage": 0.9587,
+            "holdout_high_arrival_coverage": 0.9275,
+            "holdout_average_width": 195.4,
+            "holdout_interval_score": 249.66
+          }
+        },
+        "hourly_steps": {}
+      },
+      "95%": {
+        "nominal_coverage": 0.95,
+        "conformal_quantile_level": 0.952206,
+        "cumulative": {
+          "1h": {
+            "q_norm_sqrt": 2.410879,
+            "q_sym_abs": 10.828,
+            "residual_mean": 0.2198,
+            "residual_std": 6.9016,
+            "holdout_empirical_coverage": 0.9846,
+            "holdout_high_arrival_coverage": 0.9378,
+            "holdout_average_width": 20.8,
+            "holdout_interval_score": 26.98
+          },
+          "3h": {
+            "q_norm_sqrt": 3.364145,
+            "q_sym_abs": 24.7818,
+            "residual_mean": 0.8336,
+            "residual_std": 17.2788,
+            "holdout_empirical_coverage": 0.9871,
+            "holdout_high_arrival_coverage": 0.9585,
+            "holdout_average_width": 50.39,
+            "holdout_interval_score": 69.09
+          },
+          "6h": {
+            "q_norm_sqrt": 4.141631,
+            "q_sym_abs": 41.6852,
+            "residual_mean": 1.74,
+            "residual_std": 27.957,
+            "holdout_empirical_coverage": 0.9838,
+            "holdout_high_arrival_coverage": 0.9482,
+            "holdout_average_width": 88.2,
+            "holdout_interval_score": 120.5
+          },
+          "24h": {
+            "q_norm_sqrt": 8.439486,
+            "q_sym_abs": 175.2403,
+            "residual_mean": 2.842,
+            "residual_std": 62.8823,
+            "holdout_empirical_coverage": 0.983,
+            "holdout_high_arrival_coverage": 0.9845,
+            "holdout_average_width": 362.89,
+            "holdout_interval_score": 393.34
+          }
+        },
+        "hourly_steps": {}
+      }
+    }
+  },
+  "holdout_interval_evaluation": {
+    "80%": {
+      "1h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8447,
+            "coverage_gap": 0.0447,
+            "average_interval_width": 11.71,
+            "relative_width_to_mean": 0.589,
+            "interval_score": 15.8,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7617,
+            "coverage_gap": -0.0383,
+            "average_interval_width": 14.98,
+            "relative_width_to_mean": 0.422,
+            "interval_score": 31.5,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.6316,
+            "coverage_gap": -0.1684,
+            "average_interval_width": 8.09,
+            "relative_width_to_mean": 1.4682,
+            "interval_score": 12.93,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8949,
+            "coverage_gap": 0.0949,
+            "average_interval_width": 13.13,
+            "relative_width_to_mean": 0.5389,
+            "interval_score": 17.14,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7739,
+            "coverage_gap": -0.0261,
+            "average_interval_width": 9.72,
+            "relative_width_to_mean": 0.716,
+            "interval_score": 13.9,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8123,
+            "coverage_gap": 0.0123,
+            "average_interval_width": 10.65,
+            "relative_width_to_mean": 0.5354,
+            "interval_score": 15.92,
+            "negative_raw_lower_pct": 0.49
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.5337,
+            "coverage_gap": -0.2663,
+            "average_interval_width": 10.65,
+            "relative_width_to_mean": 0.3001,
+            "interval_score": 33.59,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7763,
+            "coverage_gap": -0.0237,
+            "average_interval_width": 10.61,
+            "relative_width_to_mean": 1.9252,
+            "interval_score": 13.06,
+            "negative_raw_lower_pct": 3.95
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7981,
+            "coverage_gap": -0.0019,
+            "average_interval_width": 10.65,
+            "relative_width_to_mean": 0.437,
+            "interval_score": 16.92,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8324,
+            "coverage_gap": 0.0324,
+            "average_interval_width": 10.64,
+            "relative_width_to_mean": 0.7844,
+            "interval_score": 14.52,
+            "negative_raw_lower_pct": 1.17
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8131,
+            "coverage_gap": 0.0131,
+            "average_interval_width": 10.64,
+            "relative_width_to_mean": 0.5351,
+            "interval_score": 15.94,
+            "negative_raw_lower_pct": 0.57
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.5389,
+            "coverage_gap": -0.2611,
+            "average_interval_width": 10.65,
+            "relative_width_to_mean": 0.2999,
+            "interval_score": 33.91,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7763,
+            "coverage_gap": -0.0237,
+            "average_interval_width": 10.6,
+            "relative_width_to_mean": 1.9234,
+            "interval_score": 12.88,
+            "negative_raw_lower_pct": 5.26
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8008,
+            "coverage_gap": 0.0008,
+            "average_interval_width": 10.65,
+            "relative_width_to_mean": 0.4368,
+            "interval_score": 16.95,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8304,
+            "coverage_gap": 0.0304,
+            "average_interval_width": 10.64,
+            "relative_width_to_mean": 0.7839,
+            "interval_score": 14.52,
+            "negative_raw_lower_pct": 1.36
+          }
+        }
+      },
+      "3h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8714,
+            "coverage_gap": 0.0714,
+            "average_interval_width": 23.56,
+            "relative_width_to_mean": 0.395,
+            "interval_score": 33.96,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.829,
+            "coverage_gap": 0.029,
+            "average_interval_width": 28.24,
+            "relative_width_to_mean": 0.3141,
+            "interval_score": 63.04,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7895,
+            "coverage_gap": -0.0105,
+            "average_interval_width": 16.63,
+            "relative_width_to_mean": 0.6807,
+            "interval_score": 20.8,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9087,
+            "coverage_gap": 0.1087,
+            "average_interval_width": 26.53,
+            "relative_width_to_mean": 0.3583,
+            "interval_score": 37.99,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8187,
+            "coverage_gap": 0.0187,
+            "average_interval_width": 19.37,
+            "relative_width_to_mean": 0.4923,
+            "interval_score": 28.28,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8592,
+            "coverage_gap": 0.0592,
+            "average_interval_width": 22.44,
+            "relative_width_to_mean": 0.3761,
+            "interval_score": 33.78,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.7202,
+            "coverage_gap": -0.0798,
+            "average_interval_width": 22.44,
+            "relative_width_to_mean": 0.2495,
+            "interval_score": 63.94,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9342,
+            "coverage_gap": 0.1342,
+            "average_interval_width": 22.44,
+            "relative_width_to_mean": 0.9182,
+            "interval_score": 24.02,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8423,
+            "coverage_gap": 0.0423,
+            "average_interval_width": 22.44,
+            "relative_width_to_mean": 0.303,
+            "interval_score": 36.87,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.883,
+            "coverage_gap": 0.083,
+            "average_interval_width": 22.44,
+            "relative_width_to_mean": 0.5703,
+            "interval_score": 29.43,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8584,
+            "coverage_gap": 0.0584,
+            "average_interval_width": 22.48,
+            "relative_width_to_mean": 0.3769,
+            "interval_score": 33.82,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.715,
+            "coverage_gap": -0.085,
+            "average_interval_width": 22.48,
+            "relative_width_to_mean": 0.25,
+            "interval_score": 64.06,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9342,
+            "coverage_gap": 0.1342,
+            "average_interval_width": 22.48,
+            "relative_width_to_mean": 0.9202,
+            "interval_score": 24.01,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8409,
+            "coverage_gap": 0.0409,
+            "average_interval_width": 22.48,
+            "relative_width_to_mean": 0.3036,
+            "interval_score": 36.91,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.883,
+            "coverage_gap": 0.083,
+            "average_interval_width": 22.48,
+            "relative_width_to_mean": 0.5715,
+            "interval_score": 29.45,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      },
+      "6h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8997,
+            "coverage_gap": 0.0997,
+            "average_interval_width": 36.75,
+            "relative_width_to_mean": 0.3081,
+            "interval_score": 53.26,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8601,
+            "coverage_gap": 0.0601,
+            "average_interval_width": 39.23,
+            "relative_width_to_mean": 0.2783,
+            "interval_score": 82.88,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8553,
+            "coverage_gap": 0.0553,
+            "average_interval_width": 27.78,
+            "relative_width_to_mean": 0.4565,
+            "interval_score": 33.38,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9212,
+            "coverage_gap": 0.1212,
+            "average_interval_width": 40.59,
+            "relative_width_to_mean": 0.2832,
+            "interval_score": 60.49,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8694,
+            "coverage_gap": 0.0694,
+            "average_interval_width": 31.34,
+            "relative_width_to_mean": 0.3672,
+            "interval_score": 43.06,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8851,
+            "coverage_gap": 0.0851,
+            "average_interval_width": 33.58,
+            "relative_width_to_mean": 0.2816,
+            "interval_score": 51.84,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8083,
+            "coverage_gap": 0.0083,
+            "average_interval_width": 33.58,
+            "relative_width_to_mean": 0.2382,
+            "interval_score": 82.32,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9079,
+            "coverage_gap": 0.1079,
+            "average_interval_width": 33.58,
+            "relative_width_to_mean": 0.552,
+            "interval_score": 36.68,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8741,
+            "coverage_gap": 0.0741,
+            "average_interval_width": 33.58,
+            "relative_width_to_mean": 0.2343,
+            "interval_score": 57.43,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9006,
+            "coverage_gap": 0.1006,
+            "average_interval_width": 33.58,
+            "relative_width_to_mean": 0.3935,
+            "interval_score": 43.97,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8859,
+            "coverage_gap": 0.0859,
+            "average_interval_width": 33.64,
+            "relative_width_to_mean": 0.2821,
+            "interval_score": 51.88,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8083,
+            "coverage_gap": 0.0083,
+            "average_interval_width": 33.64,
+            "relative_width_to_mean": 0.2386,
+            "interval_score": 82.39,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9079,
+            "coverage_gap": 0.1079,
+            "average_interval_width": 33.64,
+            "relative_width_to_mean": 0.5529,
+            "interval_score": 36.68,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8741,
+            "coverage_gap": 0.0741,
+            "average_interval_width": 33.64,
+            "relative_width_to_mean": 0.2347,
+            "interval_score": 57.48,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9025,
+            "coverage_gap": 0.1025,
+            "average_interval_width": 33.64,
+            "relative_width_to_mean": 0.3942,
+            "interval_score": 44.0,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      },
+      "24h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9312,
+            "coverage_gap": 0.1312,
+            "average_interval_width": 133.87,
+            "relative_width_to_mean": 0.2807,
+            "interval_score": 177.91,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.886,
+            "coverage_gap": 0.086,
+            "average_interval_width": 136.0,
+            "relative_width_to_mean": 0.2722,
+            "interval_score": 198.18,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.2,
+            "average_interval_width": 126.03,
+            "relative_width_to_mean": 0.3171,
+            "interval_score": 126.03,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9308,
+            "coverage_gap": 0.1308,
+            "average_interval_width": 133.84,
+            "relative_width_to_mean": 0.2807,
+            "interval_score": 176.19,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9318,
+            "coverage_gap": 0.1318,
+            "average_interval_width": 133.92,
+            "relative_width_to_mean": 0.2807,
+            "interval_score": 180.32,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.928,
+            "coverage_gap": 0.128,
+            "average_interval_width": 129.07,
+            "relative_width_to_mean": 0.2706,
+            "interval_score": 175.48,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.886,
+            "coverage_gap": 0.086,
+            "average_interval_width": 129.07,
+            "relative_width_to_mean": 0.2584,
+            "interval_score": 195.76,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.2,
+            "average_interval_width": 129.07,
+            "relative_width_to_mean": 0.3247,
+            "interval_score": 129.07,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9308,
+            "coverage_gap": 0.1308,
+            "average_interval_width": 129.07,
+            "relative_width_to_mean": 0.2706,
+            "interval_score": 173.49,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.924,
+            "coverage_gap": 0.124,
+            "average_interval_width": 129.07,
+            "relative_width_to_mean": 0.2705,
+            "interval_score": 178.28,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9345,
+            "coverage_gap": 0.1345,
+            "average_interval_width": 132.89,
+            "relative_width_to_mean": 0.2786,
+            "interval_score": 173.25,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.8912,
+            "coverage_gap": 0.0912,
+            "average_interval_width": 132.89,
+            "relative_width_to_mean": 0.266,
+            "interval_score": 189.48,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9868,
+            "coverage_gap": 0.1868,
+            "average_interval_width": 132.89,
+            "relative_width_to_mean": 0.3343,
+            "interval_score": 133.43,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9336,
+            "coverage_gap": 0.1336,
+            "average_interval_width": 132.89,
+            "relative_width_to_mean": 0.2787,
+            "interval_score": 171.37,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.8,
+            "empirical_coverage": 0.9357,
+            "coverage_gap": 0.1357,
+            "average_interval_width": 132.89,
+            "relative_width_to_mean": 0.2786,
+            "interval_score": 175.89,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      }
+    },
+    "90%": {
+      "1h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9515,
+            "coverage_gap": 0.0515,
+            "average_interval_width": 15.66,
+            "relative_width_to_mean": 0.7875,
+            "interval_score": 20.11,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.8808,
+            "coverage_gap": -0.0192,
+            "average_interval_width": 20.03,
+            "relative_width_to_mean": 0.5642,
+            "interval_score": 44.58,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.8816,
+            "coverage_gap": -0.0184,
+            "average_interval_width": 10.82,
+            "relative_width_to_mean": 1.963,
+            "interval_score": 12.36,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9682,
+            "coverage_gap": 0.0682,
+            "average_interval_width": 17.56,
+            "relative_width_to_mean": 0.7205,
+            "interval_score": 22.6,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9279,
+            "coverage_gap": 0.0279,
+            "average_interval_width": 12.99,
+            "relative_width_to_mean": 0.9573,
+            "interval_score": 16.6,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9272,
+            "coverage_gap": 0.0272,
+            "average_interval_width": 14.27,
+            "relative_width_to_mean": 0.7175,
+            "interval_score": 20.3,
+            "negative_raw_lower_pct": 2.91
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.7409,
+            "coverage_gap": -0.1591,
+            "average_interval_width": 14.3,
+            "relative_width_to_mean": 0.4028,
+            "interval_score": 47.44,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9737,
+            "coverage_gap": 0.0737,
+            "average_interval_width": 14.1,
+            "relative_width_to_mean": 2.5567,
+            "interval_score": 14.5,
+            "negative_raw_lower_pct": 19.74
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.917,
+            "coverage_gap": 0.017,
+            "average_interval_width": 14.3,
+            "relative_width_to_mean": 0.5867,
+            "interval_score": 21.93,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9415,
+            "coverage_gap": 0.0415,
+            "average_interval_width": 14.23,
+            "relative_width_to_mean": 1.0488,
+            "interval_score": 17.99,
+            "negative_raw_lower_pct": 7.02
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9272,
+            "coverage_gap": 0.0272,
+            "average_interval_width": 14.21,
+            "relative_width_to_mean": 0.7144,
+            "interval_score": 20.25,
+            "negative_raw_lower_pct": 2.67
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.7409,
+            "coverage_gap": -0.1591,
+            "average_interval_width": 14.23,
+            "relative_width_to_mean": 0.4009,
+            "interval_score": 46.98,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9605,
+            "coverage_gap": 0.0605,
+            "average_interval_width": 14.06,
+            "relative_width_to_mean": 2.5498,
+            "interval_score": 14.58,
+            "negative_raw_lower_pct": 17.11
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9184,
+            "coverage_gap": 0.0184,
+            "average_interval_width": 14.23,
+            "relative_width_to_mean": 0.5839,
+            "interval_score": 21.88,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9396,
+            "coverage_gap": 0.0396,
+            "average_interval_width": 14.17,
+            "relative_width_to_mean": 1.0446,
+            "interval_score": 17.95,
+            "negative_raw_lower_pct": 6.43
+          }
+        }
+      },
+      "3h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9523,
+            "coverage_gap": 0.0523,
+            "average_interval_width": 33.35,
+            "relative_width_to_mean": 0.5592,
+            "interval_score": 46.75,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9119,
+            "coverage_gap": 0.0119,
+            "average_interval_width": 39.98,
+            "relative_width_to_mean": 0.4446,
+            "interval_score": 95.14,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9605,
+            "coverage_gap": 0.0605,
+            "average_interval_width": 23.55,
+            "relative_width_to_mean": 0.9637,
+            "interval_score": 24.68,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9627,
+            "coverage_gap": 0.0627,
+            "average_interval_width": 37.56,
+            "relative_width_to_mean": 0.5072,
+            "interval_score": 53.92,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9376,
+            "coverage_gap": 0.0376,
+            "average_interval_width": 27.42,
+            "relative_width_to_mean": 0.697,
+            "interval_score": 36.66,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9531,
+            "coverage_gap": 0.0531,
+            "average_interval_width": 31.63,
+            "relative_width_to_mean": 0.5302,
+            "interval_score": 46.66,
+            "negative_raw_lower_pct": 0.08
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.8601,
+            "coverage_gap": -0.0399,
+            "average_interval_width": 31.63,
+            "relative_width_to_mean": 0.3517,
+            "interval_score": 95.91,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.1,
+            "average_interval_width": 31.62,
+            "relative_width_to_mean": 1.2939,
+            "interval_score": 31.62,
+            "negative_raw_lower_pct": 1.32
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9433,
+            "coverage_gap": 0.0433,
+            "average_interval_width": 31.63,
+            "relative_width_to_mean": 0.427,
+            "interval_score": 51.82,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9669,
+            "coverage_gap": 0.0669,
+            "average_interval_width": 31.62,
+            "relative_width_to_mean": 0.8039,
+            "interval_score": 39.38,
+            "negative_raw_lower_pct": 0.19
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9531,
+            "coverage_gap": 0.0531,
+            "average_interval_width": 32.31,
+            "relative_width_to_mean": 0.5416,
+            "interval_score": 46.62,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.8705,
+            "coverage_gap": -0.0295,
+            "average_interval_width": 32.31,
+            "relative_width_to_mean": 0.3593,
+            "interval_score": 92.68,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9737,
+            "coverage_gap": 0.0737,
+            "average_interval_width": 32.31,
+            "relative_width_to_mean": 1.3223,
+            "interval_score": 32.56,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9461,
+            "coverage_gap": 0.0461,
+            "average_interval_width": 32.31,
+            "relative_width_to_mean": 0.4363,
+            "interval_score": 51.5,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.963,
+            "coverage_gap": 0.063,
+            "average_interval_width": 32.31,
+            "relative_width_to_mean": 0.8213,
+            "interval_score": 39.75,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      },
+      "6h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9636,
+            "coverage_gap": 0.0636,
+            "average_interval_width": 52.17,
+            "relative_width_to_mean": 0.4374,
+            "interval_score": 75.95,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9223,
+            "coverage_gap": 0.0223,
+            "average_interval_width": 55.69,
+            "relative_width_to_mean": 0.3951,
+            "interval_score": 125.06,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9605,
+            "coverage_gap": 0.0605,
+            "average_interval_width": 39.43,
+            "relative_width_to_mean": 0.6481,
+            "interval_score": 40.77,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9696,
+            "coverage_gap": 0.0696,
+            "average_interval_width": 57.62,
+            "relative_width_to_mean": 0.402,
+            "interval_score": 88.76,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9552,
+            "coverage_gap": 0.0552,
+            "average_interval_width": 44.49,
+            "relative_width_to_mean": 0.5213,
+            "interval_score": 57.89,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9652,
+            "coverage_gap": 0.0652,
+            "average_interval_width": 48.5,
+            "relative_width_to_mean": 0.4067,
+            "interval_score": 74.37,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9067,
+            "coverage_gap": 0.0067,
+            "average_interval_width": 48.5,
+            "relative_width_to_mean": 0.3441,
+            "interval_score": 125.52,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.1,
+            "average_interval_width": 48.5,
+            "relative_width_to_mean": 0.7972,
+            "interval_score": 48.5,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9571,
+            "coverage_gap": 0.0571,
+            "average_interval_width": 48.5,
+            "relative_width_to_mean": 0.3384,
+            "interval_score": 83.6,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9766,
+            "coverage_gap": 0.0766,
+            "average_interval_width": 48.5,
+            "relative_width_to_mean": 0.5683,
+            "interval_score": 61.38,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9701,
+            "coverage_gap": 0.0701,
+            "average_interval_width": 55.14,
+            "relative_width_to_mean": 0.4624,
+            "interval_score": 77.0,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9378,
+            "coverage_gap": 0.0378,
+            "average_interval_width": 55.14,
+            "relative_width_to_mean": 0.3912,
+            "interval_score": 118.34,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9737,
+            "coverage_gap": 0.0737,
+            "average_interval_width": 55.14,
+            "relative_width_to_mean": 0.9063,
+            "interval_score": 55.74,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9654,
+            "coverage_gap": 0.0654,
+            "average_interval_width": 55.14,
+            "relative_width_to_mean": 0.3847,
+            "interval_score": 85.13,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9766,
+            "coverage_gap": 0.0766,
+            "average_interval_width": 55.14,
+            "relative_width_to_mean": 0.6461,
+            "interval_score": 65.55,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      },
+      "24h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9587,
+            "coverage_gap": 0.0587,
+            "average_interval_width": 195.4,
+            "relative_width_to_mean": 0.4097,
+            "interval_score": 249.66,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9275,
+            "coverage_gap": 0.0275,
+            "average_interval_width": 198.51,
+            "relative_width_to_mean": 0.3974,
+            "interval_score": 266.43,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.1,
+            "average_interval_width": 183.95,
+            "relative_width_to_mean": 0.4628,
+            "interval_score": 183.95,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9585,
+            "coverage_gap": 0.0585,
+            "average_interval_width": 195.35,
+            "relative_width_to_mean": 0.4096,
+            "interval_score": 246.8,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9591,
+            "coverage_gap": 0.0591,
+            "average_interval_width": 195.47,
+            "relative_width_to_mean": 0.4097,
+            "interval_score": 253.69,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9547,
+            "coverage_gap": 0.0547,
+            "average_interval_width": 192.27,
+            "relative_width_to_mean": 0.4031,
+            "interval_score": 249.04,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9223,
+            "coverage_gap": 0.0223,
+            "average_interval_width": 192.27,
+            "relative_width_to_mean": 0.3849,
+            "interval_score": 266.13,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.1,
+            "average_interval_width": 192.27,
+            "relative_width_to_mean": 0.4837,
+            "interval_score": 192.27,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9571,
+            "coverage_gap": 0.0571,
+            "average_interval_width": 192.27,
+            "relative_width_to_mean": 0.4032,
+            "interval_score": 246.72,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9513,
+            "coverage_gap": 0.0513,
+            "average_interval_width": 192.27,
+            "relative_width_to_mean": 0.403,
+            "interval_score": 252.3,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.983,
+            "coverage_gap": 0.083,
+            "average_interval_width": 250.44,
+            "relative_width_to_mean": 0.5251,
+            "interval_score": 266.53,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9845,
+            "coverage_gap": 0.0845,
+            "average_interval_width": 250.44,
+            "relative_width_to_mean": 0.5013,
+            "interval_score": 264.62,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.1,
+            "average_interval_width": 250.44,
+            "relative_width_to_mean": 0.6301,
+            "interval_score": 250.44,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0848,
+            "average_interval_width": 250.44,
+            "relative_width_to_mean": 0.5252,
+            "interval_score": 263.49,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.9,
+            "empirical_coverage": 0.9805,
+            "coverage_gap": 0.0805,
+            "average_interval_width": 250.44,
+            "relative_width_to_mean": 0.5249,
+            "interval_score": 270.81,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      }
+    },
+    "95%": {
+      "1h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9846,
+            "coverage_gap": 0.0346,
+            "average_interval_width": 20.8,
+            "relative_width_to_mean": 1.0459,
+            "interval_score": 26.98,
+            "negative_raw_lower_pct": 0.73
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9378,
+            "coverage_gap": -0.0122,
+            "average_interval_width": 26.6,
+            "relative_width_to_mean": 0.7494,
+            "interval_score": 65.14,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 14.35,
+            "relative_width_to_mean": 2.602,
+            "interval_score": 14.35,
+            "negative_raw_lower_pct": 5.26
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9903,
+            "coverage_gap": 0.0403,
+            "average_interval_width": 23.32,
+            "relative_width_to_mean": 0.9569,
+            "interval_score": 31.05,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9766,
+            "coverage_gap": 0.0266,
+            "average_interval_width": 17.25,
+            "relative_width_to_mean": 1.2711,
+            "interval_score": 21.23,
+            "negative_raw_lower_pct": 1.75
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9871,
+            "coverage_gap": 0.0371,
+            "average_interval_width": 21.31,
+            "relative_width_to_mean": 1.0712,
+            "interval_score": 28.31,
+            "negative_raw_lower_pct": 15.94
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9223,
+            "coverage_gap": -0.0277,
+            "average_interval_width": 21.66,
+            "relative_width_to_mean": 0.6101,
+            "interval_score": 65.85,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 19.58,
+            "relative_width_to_mean": 3.5522,
+            "interval_score": 19.58,
+            "negative_raw_lower_pct": 75.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0348,
+            "average_interval_width": 21.66,
+            "relative_width_to_mean": 0.8886,
+            "interval_score": 30.86,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9903,
+            "coverage_gap": 0.0403,
+            "average_interval_width": 20.81,
+            "relative_width_to_mean": 1.5336,
+            "interval_score": 24.71,
+            "negative_raw_lower_pct": 38.4
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9862,
+            "coverage_gap": 0.0362,
+            "average_interval_width": 21.44,
+            "relative_width_to_mean": 1.078,
+            "interval_score": 28.18,
+            "negative_raw_lower_pct": 11.49
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9275,
+            "coverage_gap": -0.0225,
+            "average_interval_width": 21.65,
+            "relative_width_to_mean": 0.61,
+            "interval_score": 63.57,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 20.31,
+            "relative_width_to_mean": 3.6837,
+            "interval_score": 20.31,
+            "negative_raw_lower_pct": 68.42
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9834,
+            "coverage_gap": 0.0334,
+            "average_interval_width": 21.65,
+            "relative_width_to_mean": 0.8885,
+            "interval_score": 30.68,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9903,
+            "coverage_gap": 0.0403,
+            "average_interval_width": 21.14,
+            "relative_width_to_mean": 1.5578,
+            "interval_score": 24.65,
+            "negative_raw_lower_pct": 27.68
+          }
+        }
+      },
+      "3h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9871,
+            "coverage_gap": 0.0371,
+            "average_interval_width": 50.39,
+            "relative_width_to_mean": 0.8448,
+            "interval_score": 69.09,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9585,
+            "coverage_gap": 0.0085,
+            "average_interval_width": 60.41,
+            "relative_width_to_mean": 0.6717,
+            "interval_score": 149.11,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 35.58,
+            "relative_width_to_mean": 1.456,
+            "interval_score": 35.58,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0348,
+            "average_interval_width": 56.75,
+            "relative_width_to_mean": 0.7663,
+            "interval_score": 80.9,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9903,
+            "coverage_gap": 0.0403,
+            "average_interval_width": 41.43,
+            "relative_width_to_mean": 1.053,
+            "interval_score": 52.44,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9871,
+            "coverage_gap": 0.0371,
+            "average_interval_width": 49.41,
+            "relative_width_to_mean": 0.8284,
+            "interval_score": 70.04,
+            "negative_raw_lower_pct": 4.85
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9585,
+            "coverage_gap": 0.0085,
+            "average_interval_width": 49.56,
+            "relative_width_to_mean": 0.5512,
+            "interval_score": 145.39,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 48.36,
+            "relative_width_to_mean": 1.9792,
+            "interval_score": 48.36,
+            "negative_raw_lower_pct": 35.53
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9834,
+            "coverage_gap": 0.0334,
+            "average_interval_width": 49.56,
+            "relative_width_to_mean": 0.6692,
+            "interval_score": 77.6,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9922,
+            "coverage_gap": 0.0422,
+            "average_interval_width": 49.2,
+            "relative_width_to_mean": 1.2506,
+            "interval_score": 59.4,
+            "negative_raw_lower_pct": 11.7
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9871,
+            "coverage_gap": 0.0371,
+            "average_interval_width": 64.08,
+            "relative_width_to_mean": 1.0743,
+            "interval_score": 78.25,
+            "negative_raw_lower_pct": 2.18
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9534,
+            "coverage_gap": 0.0034,
+            "average_interval_width": 64.13,
+            "relative_width_to_mean": 0.7131,
+            "interval_score": 131.03,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 63.7,
+            "relative_width_to_mean": 2.6071,
+            "interval_score": 63.7,
+            "negative_raw_lower_pct": 17.11
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.982,
+            "coverage_gap": 0.032,
+            "average_interval_width": 64.13,
+            "relative_width_to_mean": 0.8659,
+            "interval_score": 84.53,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9942,
+            "coverage_gap": 0.0442,
+            "average_interval_width": 64.02,
+            "relative_width_to_mean": 1.6272,
+            "interval_score": 69.39,
+            "negative_raw_lower_pct": 5.26
+          }
+        }
+      },
+      "6h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9838,
+            "coverage_gap": 0.0338,
+            "average_interval_width": 88.2,
+            "relative_width_to_mean": 0.7396,
+            "interval_score": 120.5,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9482,
+            "coverage_gap": -0.0018,
+            "average_interval_width": 94.16,
+            "relative_width_to_mean": 0.6679,
+            "interval_score": 184.88,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 66.67,
+            "relative_width_to_mean": 1.0957,
+            "interval_score": 66.67,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9793,
+            "coverage_gap": 0.0293,
+            "average_interval_width": 97.42,
+            "relative_width_to_mean": 0.6797,
+            "interval_score": 140.87,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9903,
+            "coverage_gap": 0.0403,
+            "average_interval_width": 75.21,
+            "relative_width_to_mean": 0.8813,
+            "interval_score": 91.78,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.983,
+            "coverage_gap": 0.033,
+            "average_interval_width": 83.37,
+            "relative_width_to_mean": 0.699,
+            "interval_score": 119.66,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9482,
+            "coverage_gap": -0.0018,
+            "average_interval_width": 83.37,
+            "relative_width_to_mean": 0.5914,
+            "interval_score": 190.55,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 83.37,
+            "relative_width_to_mean": 1.3703,
+            "interval_score": 83.37,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9779,
+            "coverage_gap": 0.0279,
+            "average_interval_width": 83.37,
+            "relative_width_to_mean": 0.5817,
+            "interval_score": 134.0,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9903,
+            "coverage_gap": 0.0403,
+            "average_interval_width": 83.37,
+            "relative_width_to_mean": 0.9769,
+            "interval_score": 99.45,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9895,
+            "coverage_gap": 0.0395,
+            "average_interval_width": 119.12,
+            "relative_width_to_mean": 0.9988,
+            "interval_score": 130.31,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9793,
+            "coverage_gap": 0.0293,
+            "average_interval_width": 119.12,
+            "relative_width_to_mean": 0.845,
+            "interval_score": 149.37,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 119.12,
+            "relative_width_to_mean": 1.9579,
+            "interval_score": 119.12,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0348,
+            "average_interval_width": 119.12,
+            "relative_width_to_mean": 0.8311,
+            "interval_score": 137.94,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9961,
+            "coverage_gap": 0.0461,
+            "average_interval_width": 119.12,
+            "relative_width_to_mean": 1.3959,
+            "interval_score": 119.54,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      },
+      "24h": {
+        "normalized_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.983,
+            "coverage_gap": 0.033,
+            "average_interval_width": 362.89,
+            "relative_width_to_mean": 0.7608,
+            "interval_score": 393.34,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9845,
+            "coverage_gap": 0.0345,
+            "average_interval_width": 368.66,
+            "relative_width_to_mean": 0.738,
+            "interval_score": 394.99,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 341.63,
+            "relative_width_to_mean": 0.8595,
+            "interval_score": 341.63,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0348,
+            "average_interval_width": 362.8,
+            "relative_width_to_mean": 0.7608,
+            "interval_score": 387.3,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9805,
+            "coverage_gap": 0.0305,
+            "average_interval_width": 363.02,
+            "relative_width_to_mean": 0.7609,
+            "interval_score": 401.85,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "symmetric_split_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.983,
+            "coverage_gap": 0.033,
+            "average_interval_width": 350.48,
+            "relative_width_to_mean": 0.7348,
+            "interval_score": 381.23,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9845,
+            "coverage_gap": 0.0345,
+            "average_interval_width": 350.48,
+            "relative_width_to_mean": 0.7016,
+            "interval_score": 377.54,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 350.48,
+            "relative_width_to_mean": 0.8818,
+            "interval_score": 350.48,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0348,
+            "average_interval_width": 350.48,
+            "relative_width_to_mean": 0.7349,
+            "interval_score": 375.3,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9805,
+            "coverage_gap": 0.0305,
+            "average_interval_width": 350.48,
+            "relative_width_to_mean": 0.7346,
+            "interval_score": 389.58,
+            "negative_raw_lower_pct": 0.0
+          }
+        },
+        "asymmetric_signed_conformal": {
+          "overall": {
+            "sample_count": 1236,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.983,
+            "coverage_gap": 0.033,
+            "average_interval_width": 285.47,
+            "relative_width_to_mean": 0.5985,
+            "interval_score": 303.52,
+            "negative_raw_lower_pct": 0.0
+          },
+          "high_arrival_ge_p90": {
+            "sample_count": 193,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9845,
+            "coverage_gap": 0.0345,
+            "average_interval_width": 285.47,
+            "relative_width_to_mean": 0.5714,
+            "interval_score": 300.91,
+            "negative_raw_lower_pct": 0.0
+          },
+          "low_arrival_le_p10": {
+            "sample_count": 76,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 1.0,
+            "coverage_gap": 0.05,
+            "average_interval_width": 285.47,
+            "relative_width_to_mean": 0.7182,
+            "interval_score": 285.47,
+            "negative_raw_lower_pct": 0.0
+          },
+          "peak_08_21": {
+            "sample_count": 723,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9848,
+            "coverage_gap": 0.0348,
+            "average_interval_width": 285.47,
+            "relative_width_to_mean": 0.5986,
+            "interval_score": 298.92,
+            "negative_raw_lower_pct": 0.0
+          },
+          "offpeak_22_07": {
+            "sample_count": 513,
+            "nominal_coverage": 0.95,
+            "empirical_coverage": 0.9805,
+            "coverage_gap": 0.0305,
+            "average_interval_width": 285.47,
+            "relative_width_to_mean": 0.5984,
+            "interval_score": 310.0,
+            "negative_raw_lower_pct": 0.0
+          }
+        }
+      }
+    }
+  },
+  "interval_quality_alerts": [
+    {
+      "coverage": "90%",
+      "horizon": "1h",
+      "method": "normalized_split_conformal",
+      "empirical_coverage": 0.9515,
+      "high_arrival_coverage": 0.8808,
+      "relative_width_to_mean": 0.7875,
+      "note": "Wide relative interval width (>70% of mean volume)"
+    },
+    {
+      "coverage": "95%",
+      "horizon": "1h",
+      "method": "normalized_split_conformal",
+      "empirical_coverage": 0.9846,
+      "high_arrival_coverage": 0.9378,
+      "relative_width_to_mean": 1.0459,
+      "note": "Wide relative interval width (>70% of mean volume)"
+    },
+    {
+      "coverage": "95%",
+      "horizon": "3h",
+      "method": "normalized_split_conformal",
+      "empirical_coverage": 0.9871,
+      "high_arrival_coverage": 0.9585,
+      "relative_width_to_mean": 0.8448,
+      "note": "Wide relative interval width (>70% of mean volume)"
+    },
+    {
+      "coverage": "95%",
+      "horizon": "6h",
+      "method": "normalized_split_conformal",
+      "empirical_coverage": 0.9838,
+      "high_arrival_coverage": 0.9482,
+      "relative_width_to_mean": 0.7396,
+      "note": "Wide relative interval width (>70% of mean volume)"
+    },
+    {
+      "coverage": "95%",
+      "horizon": "24h",
+      "method": "normalized_split_conformal",
+      "empirical_coverage": 0.983,
+      "high_arrival_coverage": 0.9845,
+      "relative_width_to_mean": 0.7608,
+      "note": "Wide relative interval width (>70% of mean volume)"
+    }
+  ],
+  "charts_generated": [
+    "ml_model/charts/uncertainty_coverage_and_width.png",
+    "ml_model/charts/uncertainty_interval_trajectory.png"
+  ],
+  "limitations": [
+    "Calibration and evaluation use synthetic/unknown-origin ER_dataset.csv (N=816 out-of-sample calibration, N=1,236 test); empirical coverage on future real-world EHR feeds must be re-calibrated once hospital data accumulates.",
+    "7d and 30d extrapolated timelines lack out-of-sample calibration residuals and return explicit unavailable uncertainty intervals rather than uncalibrated bounds.",
+    "Normalized split conformal achieves near-nominal surge coverage by scaling bounds with sqrt(predicted_arrivals), whereas 95% 24h calibration tails produce wide relative bounds (~75% of daily volume mean) due to synthetic October bursts."
+  ]
+}

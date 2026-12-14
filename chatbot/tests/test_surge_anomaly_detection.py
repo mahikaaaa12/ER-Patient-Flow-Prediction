@@ -1,4 +1,5 @@
 import pytest
+from app.ml_service.backend_client import backend_client
 from app.ml_service.model_adapters import HighDemandModelAdapter
 from app.schemas.prediction_schema import PredictionInputData, Intent, PredictionRequest
 from app.ml_service.prediction_service import prediction_service
@@ -7,31 +8,21 @@ from app.ml_service.model_registry import model_registry
 
 @pytest.fixture
 def surge_adapter():
-    """Returns an initialized HighDemandModelAdapter loaded with operational parameters."""
-    adapter = HighDemandModelAdapter()
-    adapter.params = {
-        "baseline_mean_arrival": 18.0,
-        "baseline_std_arrival": 4.5,
-        "features": [
-            "arrival_rate",
-            "waiting_time_minutes",
-            "severity_level",
-            "occupancy_percent",
-            "patients_per_bed",
-            "patients_per_staff",
-        ],
-    }
-    adapter.model_artifact = adapter.params
-    return adapter
+    """Returns HighDemandModelAdapter proxying strictly to authoritative backend /api/surge/detect."""
+    return HighDemandModelAdapter(backend_client=backend_client)
 
 
 def test_surge_detection_normal_conditions(surge_adapter):
-    """1. Normal conditions: Standard baseline arrivals (18 pts/hr), 50% occupancy, low queue -> No surge."""
+    """Normal daytime conditions within diurnal baseline (18 pts/hr, 50% occupancy) -> No surge."""
     inp = PredictionInputData(
         features={
             "arrival_rate": 18.0,
             "occupancy_percent": 50.0,
             "patients_waiting": 10,
+            "available_beds": 10,
+            "available_doctors": 5,
+            "available_nurses": 8,
+            "severity_level": 2.0,
             "hour_of_day": 14,
         }
     )
@@ -39,13 +30,15 @@ def test_surge_detection_normal_conditions(surge_adapter):
 
     assert res.is_available is True
     assert isinstance(res.prediction, dict)
+    assert res.prediction["is_surge"] is False
     assert res.prediction["is_high_demand_expected"] is False
     assert res.prediction["status"] == "NORMAL OPERATIONAL LOAD"
     assert res.prediction["severity"] == "Low"
+    assert res.prediction["model_name"] == "Hybrid K-Means and Statistical Surge Detector"
 
 
 def test_surge_detection_high_arrival_rate(surge_adapter):
-    """2. High arrival rate: 42 pts/hr (exceeds mean + 1.96*std of 26.8 pts/hr) -> Anomalous Surge Detected."""
+    """High arrival rate (42 pts/hr at hour 18 -> Z=+2.67 >= 2.5) triggers Moderate surge without high occupancy."""
     inp = PredictionInputData(
         features={
             "arrival_rate": 42.0,
@@ -57,13 +50,16 @@ def test_surge_detection_high_arrival_rate(surge_adapter):
     res = surge_adapter.predict_high_demand_period(inp)
 
     assert res.is_available is True
+    assert res.prediction["is_surge"] is True
     assert res.prediction["is_high_demand_expected"] is True
+    assert res.prediction["alert_state"] == "SURGE_DETECTED"
     assert res.prediction["status"] == "ANOMALOUS SURGE DETECTED"
-    assert res.prediction["severity"] == "High"
+    assert res.prediction["severity"] == "Moderate"
+    assert "statistical_anomaly" in res.prediction["triggered_signals"]
 
 
 def test_surge_detection_high_waiting_queue(surge_adapter):
-    """3. High waiting queue: Elevated waiting queue/volume with arrival rate > normal -> Anomaly detected."""
+    """Elevated arrival rate + queue strain triggers Hybrid K-Means + Statistical surge."""
     inp = PredictionInputData(
         features={
             "arrival_rate": 35.0,
@@ -77,13 +73,14 @@ def test_surge_detection_high_waiting_queue(surge_adapter):
 
     assert res.is_available is True
     assert res.prediction["is_high_demand_expected"] is True
+    assert len(res.prediction["triggered_signals"]) >= 1
 
 
-def test_surge_detection_high_occupancy(surge_adapter):
-    """4. High occupancy: Bed occupancy > 85% (e.g. 92%) -> Anomaly triggered due to system strain."""
+def test_surge_detection_extreme_occupancy(surge_adapter):
+    """High occupancy (>88.0% backend threshold) triggers operational_threshold and ELEVATED_RISK without false surge alarm."""
     inp = PredictionInputData(
         features={
-            "arrival_rate": 20.0,
+            "arrival_rate": 16.0,
             "occupancy_percent": 92.0,
             "patients_waiting": 20,
             "hour_of_day": 15,
@@ -92,32 +89,21 @@ def test_surge_detection_high_occupancy(surge_adapter):
     res = surge_adapter.predict_high_demand_period(inp)
 
     assert res.is_available is True
-    assert res.prediction["is_high_demand_expected"] is True
+    assert res.prediction["alert_state"] == "ELEVATED_RISK"
+    assert res.prediction["is_high_demand_expected"] is False
+    assert "operational_threshold" in res.prediction["triggered_signals"]
+    assert res.prediction["policy_thresholds"]["occupancy_elevated"] == 88.0
 
 
-def test_surge_detection_controlled_surge_scenario(surge_adapter):
-    """5. Controlled surge scenario: Severe arrival spike (55 pts/hr) + 95% occupancy -> High Severity Surge."""
-    inp = PredictionInputData(
-        features={
-            "arrival_rate": 55.0,
-            "occupancy_percent": 95.0,
-            "patients_waiting": 45,
-            "hour_of_day": 19,
-        }
+def test_surge_detection_end_to_end_via_prediction_service(surge_adapter):
+    model_registry.register_model("high_demand_model", surge_adapter)
+    req = PredictionRequest(
+        intent=Intent.HIGH_DEMAND_PERIOD,
+        parameters={"arrival_rate": 48.0, "occupancy_percent": 94.0, "hour_of_day": 19},
     )
-    res = surge_adapter.predict_high_demand_period(inp)
+    result = prediction_service.get_prediction(req)
 
-    assert res.is_available is True
-    assert res.prediction["is_high_demand_expected"] is True
-    assert res.prediction["severity"] == "High"
-    assert "ANOMALOUS SURGE DETECTED" in res.prediction["status"]
-
-
-def test_surge_detection_invalid_inputs(surge_adapter):
-    """6. Invalid inputs: Missing or out-of-bound negative arrival rate handles safely with defaults."""
-    inp = PredictionInputData(features={"arrival_rate": -5.0, "occupancy_percent": -10.0})
-    res = surge_adapter.predict_high_demand_period(inp)
-
-    # Adapter sanitizes / executes without crashing
-    assert res.is_available is True
-    assert res.prediction is not None
+    assert result.is_available is True
+    assert result.payload["is_high_demand_expected"] is True
+    assert result.payload["source_type"] == "backend_prediction"
+    assert "dbscan" not in str(result.payload).lower()

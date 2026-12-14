@@ -30,11 +30,11 @@ export default function StatusBadge({ label, tone, level, trend, size = "md" }) 
   const resolvedTone = tone || (level && LEVEL_TONE[level.toUpperCase()]) || "navy";
   const text = label ?? level ?? trend;
   const TrendIcon = trend ? TREND_ICON[trend.toLowerCase()] : null;
-  const sizeClass = size === "lg" ? "px-3 py-1 text-[12.5px]" : "px-2 py-0.5 text-[11.5px]";
+  const sizeClass = size === "lg" ? "px-3 py-1 text-xs" : "px-2 py-0.5 text-[11px]";
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md font-semibold ${sizeClass} ${TONE_CLASS[resolvedTone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full font-medium ${sizeClass} ${TONE_CLASS[resolvedTone]}`}
     >
       {TrendIcon && <TrendIcon className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />}
       {text}

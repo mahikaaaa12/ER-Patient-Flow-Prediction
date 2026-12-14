@@ -1,6 +1,47 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { erflowApi } from "../services/api";
+import { useAuth } from "./AuthContext";
 import { useMode } from "./ModeContext";
+import {
+  buildPredictionEnvelope,
+  clearPredictionCache,
+  computeOperationalStateVersion,
+  normalizeMode,
+  purgeLegacyPredictionCache,
+  readPredictionCache,
+  writePredictionCache,
+} from "./predictionCache";
+import {
+  canTriggerManualRetry,
+  shouldPreserveStaleOnRefreshError,
+} from "../dashboard/utils/uiStates";
+
+const IDLE_MODEL_STATUS = {
+  forecast: "idle",
+  waiting_time: "idle",
+  crowding_risk: "idle",
+  flow_pattern: "idle",
+  surge_detection: "idle",
+};
+
+function computeModelStatusFromResults(res, mode) {
+  if (!res) return { ...IDLE_MODEL_STATUS };
+  const statusMode = mode === "REAL" ? "success" : "demo";
+  const forecastValid = res.forecast && res.forecast.is_available !== false && !res.forecast.error;
+  return {
+    forecast: forecastValid ? (res.engine_status?.forecast || statusMode) : (res.engine_status?.forecast || "unavailable"),
+    waiting_time: res.waiting_time && !res.waiting_time.error ? (res.engine_status?.waiting_time || statusMode) : "failed",
+    crowding_risk: res.crowding_risk && !res.crowding_risk.error ? (res.engine_status?.crowding_risk || statusMode) : "failed",
+    flow_pattern: res.flow_pattern && !res.flow_pattern.error ? (res.engine_status?.flow_pattern || statusMode) : "failed",
+    surge_detection: res.surge_detection && !res.surge_detection.error ? (res.engine_status?.surge_detection || statusMode) : "failed",
+  };
+}
+
+function formatUpdatedTime(isoTimestamp) {
+  const parsed = isoTimestamp ? new Date(isoTimestamp) : new Date();
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  return validDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 const DEFAULT_OPERATIONAL_STATE = {
   occupancy_percent: 78,
@@ -15,26 +56,28 @@ const DEFAULT_OPERATIONAL_STATE = {
   month: 7,
 };
 
+const OPERATIONAL_INPUT_CONFIRMATION_KEY = "erflow_operational_state_confirmed";
+
 const ERContext = createContext({
   operationalState: DEFAULT_OPERATIONAL_STATE,
   setOperationalState: () => {},
   predictions: null,
+  predictionMeta: null,
   loading: false,
   error: null,
   lastUpdated: null,
-  modelStatus: {
-    forecast: "idle",
-    waiting_time: "idle",
-    crowding_risk: "idle",
-    flow_pattern: "idle",
-    surge_detection: "idle",
-  },
+  isStaleOnError: false,
+  consecutiveRetries: 0,
+  modelStatus: { ...IDLE_MODEL_STATUS },
   updatePredictions: async () => {},
+  retryPredictions: async () => {},
   resetToBaseline: () => {},
 });
 
 export function ERProvider({ children }) {
-  const { isRealMode } = useMode();
+  const { isAuthenticated, status: authStatus } = useAuth();
+  const { mode, isRealMode } = useMode();
+  const activeMode = normalizeMode(mode || (isRealMode ? "REAL" : "DEMO"));
 
   const [operationalState, setOperationalStateState] = useState(() => {
     try {
@@ -44,55 +87,107 @@ export function ERProvider({ children }) {
       return DEFAULT_OPERATIONAL_STATE;
     }
   });
-
-  const [predictions, setPredictions] = useState(() => {
+  const [operationalStateConfirmed, setOperationalStateConfirmedState] = useState(() => {
     try {
-      const saved = sessionStorage.getItem("erflow_predictions");
-      return saved ? JSON.parse(saved) : null;
+      return sessionStorage.getItem(OPERATIONAL_INPUT_CONFIRMATION_KEY) === "operator-entered";
+    } catch {
+      return false;
+    }
+  });
+  const operationalStateConfirmedRef = useRef(operationalStateConfirmed);
+  operationalStateConfirmedRef.current = operationalStateConfirmed;
+
+  const [activeEnvelope, setActiveEnvelope] = useState(() => {
+    try {
+      purgeLegacyPredictionCache(sessionStorage);
+      if (activeMode === "REAL" && sessionStorage.getItem(OPERATIONAL_INPUT_CONFIRMATION_KEY) !== "operator-entered") {
+        clearPredictionCache(sessionStorage, "REAL");
+        return null;
+      }
+      return readPredictionCache(sessionStorage, activeMode, operationalState);
     } catch {
       return null;
     }
   });
 
-  const [hasRunPredictions, setHasRunPredictions] = useState(() => {
-    try {
-      return Boolean(sessionStorage.getItem("erflow_predictions"));
-    } catch {
-      return false;
-    }
-  });
-
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [isStaleOnError, setIsStaleOnError] = useState(false);
+  const [consecutiveRetries, setConsecutiveRetries] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(() => {
-    return localStorage.getItem("erflow_last_updated") || null;
+    return activeEnvelope ? formatUpdatedTime(activeEnvelope.model_generated_at || activeEnvelope.retrieved_at) : null;
   });
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(() => {
+    return activeEnvelope ? activeEnvelope.retrieved_at || null : null;
+  });
+  const [isCachedResponse, setIsCachedResponse] = useState(() => Boolean(activeEnvelope));
+  const [cachedDisplayedAt, setCachedDisplayedAt] = useState(() => (activeEnvelope ? new Date().toISOString() : null));
 
-  const [modelStatus, setModelStatus] = useState({
-    forecast: "idle",
-    waiting_time: "idle",
-    crowding_risk: "idle",
-    flow_pattern: "idle",
-    surge_detection: "idle",
+  const [modelStatus, setModelStatus] = useState(() => {
+    return activeEnvelope?.results
+      ? computeModelStatusFromResults(activeEnvelope.results, activeEnvelope.mode)
+      : { ...IDLE_MODEL_STATUS };
   });
 
   const setOperationalState = (newState) => {
+    if (abortControllerRef.current) abortControllerRef.current.abort();
     setOperationalStateState(newState);
+    operationalStateConfirmedRef.current = false;
+    setOperationalStateConfirmedState(false);
+    setActiveEnvelope(null);
+    setIsCachedResponse(false);
+    setCachedDisplayedAt(null);
+    setLastUpdated(null);
+    setLastRefreshedAt(null);
+    setModelStatus({ ...IDLE_MODEL_STATUS });
+    setError(null);
+    setIsStaleOnError(false);
+    if (typeof sessionStorage !== "undefined") clearPredictionCache(sessionStorage, "REAL");
     try {
       localStorage.setItem("erflow_operational_state", JSON.stringify(newState));
+      sessionStorage.removeItem(OPERATIONAL_INPUT_CONFIRMATION_KEY);
     } catch (e) {
       console.warn("Failed to persist operationalState to localStorage:", e);
     }
   };
 
+  const confirmOperationalState = () => {
+    operationalStateConfirmedRef.current = true;
+    setOperationalStateConfirmedState(true);
+    try {
+      sessionStorage.setItem(OPERATIONAL_INPUT_CONFIRMATION_KEY, "operator-entered");
+    } catch (e) {
+      console.warn("Failed to persist operational input confirmation:", e);
+    }
+  };
+
+  const clearOperationalStateConfirmation = () => {
+    operationalStateConfirmedRef.current = false;
+    setOperationalStateConfirmedState(false);
+    try {
+      sessionStorage.removeItem(OPERATIONAL_INPUT_CONFIRMATION_KEY);
+    } catch (e) {
+      console.warn("Failed to clear operational input confirmation:", e);
+    }
+  };
+
 function generateDemoPredictions(state, horizon = "24h") {
+  const demoIso = new Date().toISOString();
+  const demoObsTs = state?.observation_timestamp || null;
   const occ = Number(state.occupancy_percent ?? 78);
   const waitPts = Number(state.patients_waiting ?? 24);
   const arrRate = Number(state.arrival_rate ?? 28);
   const availBeds = Number(state.available_beds ?? 8);
   const docs = Number(state.available_doctors ?? 5);
 
-  const isSurge = arrRate > 35 || occ > 85;
+  const hr = Number(state.hour_of_day ?? 18);
+  const demoMean = hr >= 18 && hr <= 22 ? 29.0 : hr >= 8 && hr <= 17 ? 18.6 : 9.1;
+  const demoStd = hr >= 18 && hr <= 22 ? 4.8 : hr >= 8 && hr <= 17 ? 3.8 : 3.4;
+  const demoZ = Number(((arrRate - demoMean) / demoStd).toFixed(3));
+  const statSurge = demoZ >= 2.5;
+  const occElevated = occ > 88.0;
+  const isSurge = statSurge;
+  const alertState = isSurge ? "SURGE_DETECTED" : occElevated || demoZ >= 2.0 ? "ELEVATED_RISK" : "NORMAL";
   const rawWait = Math.round(10 + waitPts * 1.2 + arrRate * 0.6 - docs * 1.5 - availBeds * 0.5);
   const finalWaitMin = Math.max(5, Math.min(180, rawWait));
 
@@ -137,8 +232,23 @@ function generateDemoPredictions(state, horizon = "24h") {
         { t: "Mon (proj.)", value: Math.round(dailyBase * 0.98), kind: "forecast" },
         { t: "Tue (proj.)", value: Math.round(dailyBase * 1.01), kind: "forecast" },
       ],
-      model_name: "2-Layer LSTM Neural Network",
-      data_source: "Synthetic Demo 7-Day Forecast Engine",
+      model_name: "Statistical Direct Ridge Forecaster (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      is_available: true,
+      status: "demo",
+      forecast_source: "DEMO_CONFIGURED_HISTORY",
+      fallback_used: true,
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
+      history_window: {
+        mode: "demo",
+        source: "DEMO_CONFIGURED_HISTORY",
+        required_hours: 168,
+        provided_hours: 168,
+        fallback_used: true,
+      },
+      data_source: "DEMO MODE (Explicitly configured 7-Day Demo Forecast Engine)",
       validation_metrics: { mae: 14.2, rmse: 18.5 },
     };
   } else if (horizon === "30d") {
@@ -168,8 +278,23 @@ function generateDemoPredictions(state, horizon = "24h") {
         { id: "busiest_week", label: "Busiest Week Projected", value: Math.round(dailyBase * 1.18), unit: "Week 3" },
       ],
       series: seriesData,
-      model_name: "2-Layer LSTM Neural Network",
-      data_source: "Synthetic Demo 30-Day Forecast Engine",
+      model_name: "Statistical Direct Ridge Forecaster (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      is_available: true,
+      status: "demo",
+      forecast_source: "DEMO_CONFIGURED_HISTORY",
+      fallback_used: true,
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
+      history_window: {
+        mode: "demo",
+        source: "DEMO_CONFIGURED_HISTORY",
+        required_hours: 168,
+        provided_hours: 168,
+        fallback_used: true,
+      },
+      data_source: "DEMO MODE (Explicitly configured 30-Day Demo Forecast Engine)",
       validation_metrics: { mae: 28.6, rmse: 35.1 },
     };
   } else {
@@ -211,8 +336,23 @@ function generateDemoPredictions(state, horizon = "24h") {
         { t: "10 PM", value: Math.round(arrRate * 0.95), kind: "forecast" },
         { t: "11 PM", value: Math.round(arrRate * 0.80), kind: "forecast" },
       ],
-      model_name: "2-Layer LSTM Neural Network",
-      data_source: "Synthetic Demo Forecast Engine",
+      model_name: "Statistical Direct Ridge Forecaster (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      is_available: true,
+      status: "demo",
+      forecast_source: "DEMO_CONFIGURED_HISTORY",
+      fallback_used: true,
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
+      history_window: {
+        mode: "demo",
+        source: "DEMO_CONFIGURED_HISTORY",
+        required_hours: 168,
+        provided_hours: 168,
+        fallback_used: true,
+      },
+      data_source: "DEMO MODE (Explicitly configured 24h Demo Forecast Engine)",
       validation_metrics: { mae: 4.42, rmse: 5.81 },
     };
   }
@@ -224,7 +364,11 @@ function generateDemoPredictions(state, horizon = "24h") {
       predicted_1h: Math.round(finalWaitMin * 1.1),
       predicted_peak: Math.round(finalWaitMin * 1.35),
       trend: arrRate > 25 ? "Increasing" : "Stable",
-      model_name: "Supervised XGBoost Regressor",
+      model_name: "Supervised XGBoost Regressor (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
       hourly_trend: [
         { t: "12 PM", value: Math.round(finalWaitMin * 0.8), kind: "observed" },
         { t: "3 PM", value: Math.round(finalWaitMin * 0.9), kind: "observed" },
@@ -257,7 +401,11 @@ function generateDemoPredictions(state, horizon = "24h") {
         Moderate: crowdingLevel === "MODERATE" ? 0.65 : 0.15,
         Low: crowdingLevel === "LOW" ? 0.80 : 0.05,
       },
-      model_name: "Supervised XGBoost Classifier",
+      model_name: "Supervised XGBoost Classifier (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
       risk_timeline: [
         { time: "3 PM", level: "MODERATE" },
         { time: "5 PM", level: crowdingLevel === "CRITICAL" ? "HIGH" : crowdingLevel },
@@ -279,75 +427,180 @@ function generateDemoPredictions(state, horizon = "24h") {
     },
     flow_pattern: {
       pattern_name: patternName,
-      confidence: 91.5,
       cluster_id: patternName === "High Demand" ? 0 : patternName === "Low Demand" ? 2 : 1,
       description: `Current ER demand exhibits a ${patternName} regime with expected throughput matching operational inputs.`,
       current_point: { x: arrRate / 10, y: occ / 50 },
-      model_name: "Unsupervised K-Means + PCA",
+      model_name: "Unsupervised K-Means + PCA (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
+      centroid_distance: 0.42,
+      similarity_score: 0.7042,
+      distance_margin: 0.68,
+      is_calibrated_probability: false,
+      confidence: null,
     },
     surge_detection: {
-      status: isSurge ? "ANOMALOUS SURGE DETECTED" : "NORMAL OPERATIONAL LOAD",
+      status: isSurge ? "ANOMALOUS SURGE DETECTED" : alertState === "ELEVATED_RISK" ? "ELEVATED OPERATIONAL RISK" : "NORMAL OPERATIONAL LOAD",
       is_surge: isSurge,
-      severity: isSurge ? (arrRate > 45 ? "High" : "Moderate") : "Low",
-      normal_arrival_rate: 21,
+      alert_state: alertState,
+      severity: isSurge ? (demoZ >= 3.5 || occElevated ? "High" : "Moderate") : alertState === "ELEVATED_RISK" ? "Moderate" : "Low",
+      normal_arrival_rate: `${Math.max(1, Math.round(demoMean - demoStd))}–${Math.round(demoMean + demoStd)}`,
       current_arrival_rate: arrRate,
-      deviation_percent: `${Math.round(((arrRate - 21) / 21) * 100)}%`,
+      arrival_z_score: demoZ,
+      deviation_percent: `${Math.round(((arrRate - demoMean) / demoMean) * 100)}%`,
       detected_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       description: isSurge
-        ? `Surge anomaly detected: Current arrival velocity (${arrRate} pts/hr) exceeds baseline (21 pts/hr).`
-        : `Arrival velocity (${arrRate} pts/hr) is within normal statistical parameters.`,
-      model_name: "Unsupervised DBSCAN Anomaly Engine",
+        ? `Surge anomaly detected: Arrival velocity (${arrRate} pts/hr, Z=${demoZ >= 0 ? "+" : ""}${demoZ}) exceeds diurnal threshold.`
+        : alertState === "ELEVATED_RISK"
+        ? `Elevated capacity or arrival pressure (${occ}% occupancy, ${arrRate} pts/hr) without an acute arrival shock.`
+        : `Arrival velocity (${arrRate} pts/hr) is within normal operating limits.`,
+      model_name: "Hybrid K-Means and Statistical Surge Detector (Demo Simulator)",
+      model_version: "demo-1.0.0",
+      mode: "DEMO",
+      generated_at: demoIso,
+      observation_timestamp: demoObsTs,
+      detection_methodology: "4-State Hybrid K-Means Tail Distance (P99.5) + Diurnal Arrival Z-Score + Occupancy Risk Stratification",
+      triggered_signals: [
+        ...(statSurge ? ["statistical_anomaly"] : []),
+        ...(occElevated ? ["operational_threshold"] : []),
+      ],
+      signals: {
+        cluster_anomaly: { triggered: false, label: "Cluster-Based Tail Anomaly (K-Means P99.5)", threshold: 3.67 },
+        statistical_anomaly: { triggered: statSurge, label: "Diurnal Statistical Arrival Z-Score", value: arrRate, z_score: demoZ, z_threshold: 2.5, threshold: Number((demoMean + 2.5 * demoStd).toFixed(1)) },
+        operational_threshold: { triggered: occElevated, label: "Operational Occupancy Capacity Threshold", value: occ, threshold: 88.0 },
+      },
+      policy_thresholds: {
+        z_surge: 2.5,
+        z_elevated: 2.0,
+        cluster_dist_surge: 3.67,
+        occupancy_elevated: 88.0,
+      },
       timeline: [
-        { t: "3 PM", expected: 21, actual: Math.round(arrRate * 0.7), anomaly: false },
-        { t: "4 PM", expected: 21, actual: Math.round(arrRate * 0.85), anomaly: false },
-        { t: "5 PM", expected: 21, actual: arrRate, anomaly: isSurge },
-        { t: "6 PM", expected: 21, actual: Math.round(arrRate * 1.1), anomaly: isSurge },
+        { t: "3 PM", expected: Math.round(demoMean), actual: Math.round(arrRate * 0.7), anomaly: false },
+        { t: "4 PM", expected: Math.round(demoMean), actual: Math.round(arrRate * 0.85), anomaly: false },
+        { t: "5 PM", expected: Math.round(demoMean), actual: arrRate, anomaly: isSurge },
+        { t: "6 PM", expected: Math.round(demoMean), actual: Math.round(arrRate * 1.1), anomaly: isSurge },
       ],
     },
     ai_summary_text: `Patient demand is projected at ${Math.round(arrRate * 2.4)} arrivals over the next 3 hours. Expected wait time is approximately ${finalWaitMin} minutes with a ${crowdingLevel} crowding risk (score: ${crowdingScore}/100). ER flow pattern exhibits ${patternName} conditions with ${isSurge ? "an abnormal arrival surge" : "normal operational load"}.`,
   };
 }
 
-  const lastPredictionSignatureRef = useRef("");
+  const predictions =
+    activeEnvelope && activeEnvelope.mode === activeMode
+      ? activeEnvelope.results
+      : null;
+  const hasRunPredictions = Boolean(predictions);
+  const predictionMeta =
+    activeEnvelope && activeEnvelope.mode === activeMode
+      ? {
+          mode: activeEnvelope.mode,
+          generated_at:
+            activeEnvelope.model_generated_at !== undefined
+              ? activeEnvelope.model_generated_at
+              : activeEnvelope.mode === "DEMO"
+                ? activeEnvelope.generated_at
+                : null,
+          retrieved_at: activeEnvelope.retrieved_at || null,
+          request_id: activeEnvelope.request_id,
+          model_version: activeEnvelope.model_version,
+          data_version: activeEnvelope.data_version,
+          operational_state_version: activeEnvelope.operational_state_version,
+        }
+      : null;
+
+  const lastPredictionSignatureRef = useRef(
+    activeEnvelope ? `${activeEnvelope.operational_state_version}|${activeEnvelope.mode}` : ""
+  );
   const activePredictionReqIdRef = useRef(0);
   const isUpdatingPredictionsRef = useRef(false);
+  const abortControllerRef = useRef(null);
+  const activeModeRef = useRef(activeMode);
+  const prevModeRef = useRef(null);
+  const isMountedRef = useRef(true);
 
-  const getPredictionSignature = (state, isReal) => {
+  activeModeRef.current = activeMode;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      isUpdatingPredictionsRef.current = false;
+    };
+  }, []);
+
+  const getPredictionSignature = (state, modeValue) => {
     if (!state) return "";
-    return [
-      state.occupancy_percent ?? 78,
-      state.patients_waiting ?? 24,
-      state.arrival_rate ?? 28,
-      state.available_beds ?? 8,
-      state.available_doctors ?? 5,
-      state.available_nurses ?? 9,
-      state.severity_level ?? 3.0,
-      isReal ? "real" : "demo",
-    ].join("|");
+    return `${computeOperationalStateVersion(state)}|${normalizeMode(modeValue)}`;
   };
 
-  async function updatePredictions(customState = null, force = false) {
+  async function updatePredictions(customState = null, force = false, modeOverride = null) {
     const stateToUse = customState || operationalState;
-    const currentSig = getPredictionSignature(stateToUse, isRealMode);
+    const targetMode = normalizeMode(modeOverride || activeModeRef.current);
+    if (targetMode === "REAL" && !isAuthenticated) {
+      return null;
+    }
+    // Defaults and legacy localStorage values are not verified live telemetry.
+    // REAL-mode dashboard inference requires an explicit operator confirmation.
+    if (targetMode === "REAL" && !operationalStateConfirmedRef.current) {
+      return null;
+    }
+    const currentSig = getPredictionSignature(stateToUse, targetMode);
 
-    // Deduplicate: skip if identical input signature already predicted successfully unless forced
-    if (!force && currentSig === lastPredictionSignatureRef.current && predictions && !error) {
-      console.log("[ERContext] Input snapshot unchanged & predictions ready → skipping duplicate prediction request");
-      return predictions;
+    // Deduplicate: skip if identical input + mode already predicted without errors unless forced
+    if (
+      !force &&
+      currentSig === lastPredictionSignatureRef.current &&
+      activeEnvelope &&
+      activeEnvelope.mode === targetMode &&
+      !error
+    ) {
+      return activeEnvelope.results;
     }
 
-    // Skip if an identical request is already actively running
+    // Skip if an identical request for this exact snapshot + mode is already in-flight
     if (!force && isUpdatingPredictionsRef.current && currentSig === lastPredictionSignatureRef.current) {
-      console.log("[ERContext] Prediction update already in-flight for this snapshot → skipping redundant trigger");
       return;
     }
 
+    // Check mode-isolated cache before issuing a network call when not forcing
+    if (!force && typeof sessionStorage !== "undefined") {
+      const cached = readPredictionCache(sessionStorage, targetMode, stateToUse);
+      if (cached) {
+        if (targetMode !== activeModeRef.current) return null;
+        setActiveEnvelope(cached);
+        setError(null);
+        setIsCachedResponse(true);
+        setCachedDisplayedAt(new Date().toISOString());
+        setLastRefreshedAt(cached.retrieved_at || null);
+        setLastUpdated(formatUpdatedTime(cached.model_generated_at || cached.retrieved_at));
+        setModelStatus(computeModelStatusFromResults(cached.results, targetMode));
+        lastPredictionSignatureRef.current = currentSig;
+        return cached.results;
+      }
+    }
+
+    // Abort any earlier in-flight prediction request to prevent stale race conditions
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     const reqId = ++activePredictionReqIdRef.current;
+    const requestIdStr = `${targetMode.toLowerCase()}-req-${reqId}-${Date.now()}`;
     isUpdatingPredictionsRef.current = true;
     lastPredictionSignatureRef.current = currentSig;
 
     setLoading(true);
     setError(null);
+    setIsStaleOnError(false);
     setModelStatus({
       forecast: "updating",
       waiting_time: "updating",
@@ -357,90 +610,259 @@ function generateDemoPredictions(state, horizon = "24h") {
     });
 
     try {
-      const res = isRealMode
-        ? await erflowApi.getDashboardOverview(stateToUse)
-        : generateDemoPredictions(stateToUse);
+      const res =
+        targetMode === "REAL"
+          ? await erflowApi.getDashboardOverview(stateToUse, { signal: controller.signal })
+          : generateDemoPredictions(stateToUse);
 
-      // Discard response if a newer prediction request superseded this one
-      if (reqId !== activePredictionReqIdRef.current) {
-        console.log(`[ERContext] Discarding outdated prediction response #${reqId} (active is #${activePredictionReqIdRef.current})`);
-        return;
+      // Discard response if aborted, superseded by a newer request, or mode switched mid-flight
+      if (
+        controller.signal.aborted ||
+        reqId !== activePredictionReqIdRef.current ||
+        targetMode !== activeModeRef.current
+      ) {
+        return null;
       }
 
       if (res) {
-        setPredictions(res);
-        setHasRunPredictions(true);
+        const retrievedIso = new Date().toISOString();
+        const modelGenIso =
+          targetMode === "REAL"
+            ? res?.generated_at ?? null
+            : res?.forecast?.generated_at ?? retrievedIso;
+
+        const envelope = buildPredictionEnvelope({
+          mode: targetMode,
+          results: res,
+          operationalState: stateToUse,
+          requestId: requestIdStr,
+          modelVersion: res?.forecast?.model_version || (targetMode === "REAL" ? "2.0.0" : "demo-1.0.0"),
+          dataVersion:
+            res?.forecast?.forecast_source ||
+            (targetMode === "REAL" ? "HOSPITAL_STATE_TELEMETRY" : "DEMO_CONFIGURED_HISTORY"),
+          generatedAt: modelGenIso,
+          retrievedAt: retrievedIso,
+        });
+
+        if (!isMountedRef.current) return null;
+        setActiveEnvelope(envelope);
         setError(null);
-        const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        setLastUpdated(now);
+        setIsStaleOnError(false);
+        setConsecutiveRetries(0);
+        setIsCachedResponse(false);
+        setCachedDisplayedAt(null);
+        setLastRefreshedAt(retrievedIso);
+        setLastUpdated(formatUpdatedTime(modelGenIso || retrievedIso));
+        setModelStatus(computeModelStatusFromResults(res, targetMode));
 
-        const statusMode = isRealMode ? "success" : "demo";
-        const computedStatus = {
-          forecast: res.forecast && !res.forecast.error ? (res.engine_status?.forecast || statusMode) : "failed",
-          waiting_time: res.waiting_time && !res.waiting_time.error ? (res.engine_status?.waiting_time || statusMode) : "failed",
-          crowding_risk: res.crowding_risk && !res.crowding_risk.error ? (res.engine_status?.crowding_risk || statusMode) : "failed",
-          flow_pattern: res.flow_pattern && !res.flow_pattern.error ? (res.engine_status?.flow_pattern || statusMode) : "failed",
-          surge_detection: res.surge_detection && !res.surge_detection.error ? (res.engine_status?.surge_detection || statusMode) : "failed",
-        };
-
-        setModelStatus(computedStatus);
-
-        try {
-          sessionStorage.setItem("erflow_predictions", JSON.stringify(res));
-          sessionStorage.setItem("erflow_last_updated", now);
-        } catch (e) {
-          console.warn("Failed to persist predictions:", e);
+        if (typeof sessionStorage !== "undefined") {
+          writePredictionCache(sessionStorage, envelope);
         }
+        return res;
       }
     } catch (err) {
+      if (
+        !isMountedRef.current ||
+        err?.isAborted ||
+        err?.name === "AbortError" ||
+        controller.signal.aborted ||
+        targetMode !== activeModeRef.current
+      ) {
+        return null;
+      }
       if (reqId === activePredictionReqIdRef.current) {
         console.warn("Central prediction update failed:", err.message);
-        setError(err);
-        setModelStatus({
-          forecast: "error",
-          waiting_time: "error",
-          crowding_risk: "error",
-          flow_pattern: "error",
-          surge_detection: "error",
+        const stateSig = computeOperationalStateVersion(stateToUse);
+        const preserveStale = shouldPreserveStaleOnRefreshError({
+          previousEnvelope: activeEnvelope,
+          currentMode: targetMode,
+          currentInputSignature: stateSig,
         });
+        if (!preserveStale) {
+          setActiveEnvelope(null);
+          setIsCachedResponse(false);
+          setCachedDisplayedAt(null);
+        }
+        setIsStaleOnError(preserveStale);
+        setError(err);
+        if (err?.isAuthError || err?.isPermissionError || err?.isValidationError) {
+          setModelStatus({ ...IDLE_MODEL_STATUS });
+        } else {
+          setModelStatus({
+            forecast: "error",
+            waiting_time: "error",
+            crowding_risk: "error",
+            flow_pattern: "error",
+            surge_detection: "error",
+          });
+        }
       }
     } finally {
       if (reqId === activePredictionReqIdRef.current) {
         isUpdatingPredictionsRef.current = false;
-        setLoading(false);
+        if (isMountedRef.current) {
+          setLoading(false);
+        }
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
       }
     }
+    return null;
+  }
+
+  async function retryPredictions() {
+    if (!canTriggerManualRetry({ loading, consecutiveRetries })) {
+      return null;
+    }
+    setConsecutiveRetries((c) => c + 1);
+    return updatePredictions(operationalState, true);
   }
 
   const resetToBaseline = () => {
     setOperationalState(DEFAULT_OPERATIONAL_STATE);
+    clearOperationalStateConfirmation();
   };
 
+  // Clear cached predictions on logout and trigger fresh REAL predictions once authenticated
   useEffect(() => {
-    if (!predictions) {
-      updatePredictions(operationalState);
+    if (authStatus === "loading") return;
+    if (!isAuthenticated) {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      isUpdatingPredictionsRef.current = false;
+      lastPredictionSignatureRef.current = "";
+      setActiveEnvelope(null);
+      setError(null);
+      setIsStaleOnError(false);
+      setConsecutiveRetries(0);
+      setLastUpdated(null);
+      setLastRefreshedAt(null);
+      setIsCachedResponse(false);
+      setCachedDisplayedAt(null);
+      setModelStatus({ ...IDLE_MODEL_STATUS });
+      if (typeof sessionStorage !== "undefined") {
+        clearPredictionCache(sessionStorage, "REAL");
+      }
+      return;
     }
-  }, [isRealMode]);
+    if (activeMode === "REAL") {
+      if (operationalStateConfirmedRef.current) updatePredictions(operationalState, false, "REAL");
+    }
+  }, [isAuthenticated, authStatus]);
+
+  // Enforce strict REAL/DEMO isolation on mount and mode switch
+  useEffect(() => {
+    const previousMode = prevModeRef.current;
+    prevModeRef.current = activeMode;
+
+    if (previousMode === null) {
+      if (activeMode === "REAL" && !isAuthenticated) {
+        return;
+      }
+      if ((!activeEnvelope || activeEnvelope.mode !== activeMode) && (activeMode !== "REAL" || operationalStateConfirmedRef.current)) {
+        updatePredictions(operationalState, false, activeMode);
+      }
+      return;
+    }
+
+    if (previousMode !== activeMode) {
+      // 1. Abort any in-flight request from previous mode
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      // 2. Immediately invalidate in-memory predictions and clear incompatible cache
+      isUpdatingPredictionsRef.current = false;
+      lastPredictionSignatureRef.current = "";
+      setActiveEnvelope(null);
+      setError(null);
+      setIsStaleOnError(false);
+      setConsecutiveRetries(0);
+      setLastUpdated(null);
+      setLastRefreshedAt(null);
+      setIsCachedResponse(false);
+      setCachedDisplayedAt(null);
+      setModelStatus({ ...IDLE_MODEL_STATUS });
+      if (typeof sessionStorage !== "undefined") {
+        clearPredictionCache(sessionStorage, previousMode);
+      }
+      // 3. Force fresh prediction fetch in the new active mode (if permitted by auth state)
+      if (activeMode === "DEMO" || (isAuthenticated && operationalStateConfirmedRef.current)) {
+        updatePredictions(operationalState, true, activeMode);
+      }
+    }
+  }, [activeMode, isAuthenticated]);
+
+  // Synchronize operational state updates across browser tabs cleanly
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleStorage = (event) => {
+      if (event.key !== "erflow_operational_state" || !event.newValue) return;
+      try {
+        const nextState = JSON.parse(event.newValue);
+        if (nextState && typeof nextState === "object") {
+          if (abortControllerRef.current) abortControllerRef.current.abort();
+          setOperationalStateState(nextState);
+          operationalStateConfirmedRef.current = false;
+          setOperationalStateConfirmedState(false);
+          setActiveEnvelope(null);
+          setIsCachedResponse(false);
+          setCachedDisplayedAt(null);
+          setLastUpdated(null);
+          setLastRefreshedAt(null);
+          setModelStatus({ ...IDLE_MODEL_STATUS });
+          setError(null);
+          setIsStaleOnError(false);
+          if (typeof sessionStorage !== "undefined") clearPredictionCache(sessionStorage, "REAL");
+          try { sessionStorage.removeItem(OPERATIONAL_INPUT_CONFIRMATION_KEY); } catch { /* Storage is optional. */ }
+          if (activeModeRef.current === "DEMO") updatePredictions(nextState, true, "DEMO");
+        }
+      } catch {
+        // Ignore malformed storage payload
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   const value = useMemo(() => ({
     operationalState,
     setOperationalState,
+    operationalStateConfirmed,
+    confirmOperationalState,
     predictions,
+    predictionMeta,
     hasRunPredictions,
     loading,
     error,
+    isStaleOnError,
+    consecutiveRetries,
     lastUpdated,
+    lastRefreshedAt,
+    isCachedResponse,
+    cachedDisplayedAt,
     modelStatus,
     updatePredictions,
+    retryPredictions,
     resetToBaseline,
     defaultOperationalState: DEFAULT_OPERATIONAL_STATE,
   }), [
     operationalState,
+    operationalStateConfirmed,
     predictions,
+    predictionMeta,
     hasRunPredictions,
     loading,
     error,
+    isStaleOnError,
+    consecutiveRetries,
     lastUpdated,
+    lastRefreshedAt,
+    isCachedResponse,
+    cachedDisplayedAt,
     modelStatus,
   ]);
 

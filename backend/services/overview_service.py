@@ -1,12 +1,20 @@
 import time
 import uuid
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from typing import Dict, Any, List
 
+from .inference_executor import (
+    InferenceCancelledError,
+    inference_executor,
+    is_current_inference_cancelled,
+)
+from .monitoring_service import monitoring_service
 from .supervised_service import supervised_service
 from .unsupervised_service import unsupervised_service
 from .deep_learning_service import deep_learning_service
+from ..config import get_prediction_freshness_config
+from ..schemas.data_quality import DataQualityReport
 from ..schemas.hospital_state import HospitalState
 from ..schemas.overview import (
     DashboardOverviewResponse,
@@ -35,10 +43,15 @@ class OverviewService:
         engine_timings: Dict[str, float] = {}
 
         # 1. Primary Waiting Time Prediction (serves as input for downstream flow/surge features)
+        if is_current_inference_cancelled():
+            raise InferenceCancelledError(f"[{req_id}] Overview cancelled before waiting time prediction.")
+
         t0 = time.perf_counter()
         try:
             waiting = supervised_service.predict_waiting_time(state)
             engine_timings["waiting_time"] = (time.perf_counter() - t0) * 1000.0
+        except InferenceCancelledError:
+            raise
         except Exception as e:
             logger.error(f"[{req_id}] Waiting time engine failed: {e}", exc_info=True)
             engine_status["waiting_time"] = "failed"
@@ -50,102 +63,122 @@ class OverviewService:
                 predicted_peak=55.0,
                 trend="Stable",
                 model_name="XGBoost Regressor (Fallback)",
+                data_quality=DataQualityReport(
+                    status="unavailable",
+                    unavailable_signals=["waiting_time_prediction"],
+                    warnings=["Waiting-time prediction engine failed; displaying fallback placeholder values."],
+                    impact_explanation="Downstream unsupervised and overview metrics may rely on incomplete wait-time estimates.",
+                ),
             )
+
+        if is_current_inference_cancelled():
+            raise InferenceCancelledError(f"[{req_id}] Overview cancelled before sub-engine fan-out.")
 
         # Build state with precomputed waiting_time_minutes to eliminate redundant model calls in flow & surge
         state_with_wt = state.model_copy(update={"waiting_time_minutes": waiting.waiting_time_minutes})
 
-        # 2. Concurrently execute remaining independent prediction engines
-        def run_forecast():
-            tf0 = time.perf_counter()
-            try:
-                res = deep_learning_service.forecast_arrivals(state)
-                return res, (time.perf_counter() - tf0) * 1000.0, None
-            except Exception as err:
-                return None, (time.perf_counter() - tf0) * 1000.0, err
+        # 2. Concurrently execute remaining independent prediction engines via bounded overview_engine_pool
+        engine_results = inference_executor.run_overview_engines(
+            {
+                "forecast": lambda: deep_learning_service.forecast_arrivals(state),
+                "crowding_risk": lambda: supervised_service.predict_crowding_risk(state),
+                "flow_pattern": lambda: unsupervised_service.predict_flow_pattern(state_with_wt),
+                "surge_detection": lambda: unsupervised_service.detect_surge(state_with_wt),
+            }
+        )
 
-        def run_crowding():
-            tc0 = time.perf_counter()
-            try:
-                res = supervised_service.predict_crowding_risk(state)
-                return res, (time.perf_counter() - tc0) * 1000.0, None
-            except Exception as err:
-                return None, (time.perf_counter() - tc0) * 1000.0, err
+        if is_current_inference_cancelled() and all(
+            res[4] == "cancelled" for res in engine_results.values()
+        ):
+            raise InferenceCancelledError(f"[{req_id}] Overview engines cancelled.")
 
-        def run_flow():
-            tfl0 = time.perf_counter()
-            try:
-                res = unsupervised_service.predict_flow_pattern(state_with_wt)
-                return res, (time.perf_counter() - tfl0) * 1000.0, None
-            except Exception as err:
-                return None, (time.perf_counter() - tfl0) * 1000.0, err
-
-        def run_surge():
-            tsg0 = time.perf_counter()
-            try:
-                res = unsupervised_service.detect_surge(state_with_wt)
-                return res, (time.perf_counter() - tsg0) * 1000.0, None
-            except Exception as err:
-                return None, (time.perf_counter() - tsg0) * 1000.0, err
-
-        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="erflow_inference") as executor:
-            fut_fc = executor.submit(run_forecast)
-            fut_cr = executor.submit(run_crowding)
-            fut_fl = executor.submit(run_flow)
-            fut_sg = executor.submit(run_surge)
-
-            forecast, t_fc, err_fc = fut_fc.result()
-            crowding, t_cr, err_cr = fut_cr.result()
-            flow, t_fl, err_fl = fut_fl.result()
-            surge, t_sg, err_sg = fut_sg.result()
+        ok_fc, forecast, t_fc, err_fc, st_fc = engine_results["forecast"]
+        ok_cr, crowding, t_cr, err_cr, st_cr = engine_results["crowding_risk"]
+        ok_fl, flow, t_fl, err_fl, st_fl = engine_results["flow_pattern"]
+        ok_sg, surge, t_sg, err_sg, st_sg = engine_results["surge_detection"]
 
         engine_timings["forecast"] = t_fc
         engine_timings["crowding_risk"] = t_cr
         engine_timings["flow_pattern"] = t_fl
         engine_timings["surge_detection"] = t_sg
 
-        # Process results / handle engine-level fallbacks
-        if err_fc or forecast is None:
-            logger.error(f"[{req_id}] Forecast engine failed: {err_fc}", exc_info=True)
-            engine_status["forecast"] = "failed"
-            from ..schemas.deep_learning import ArrivalForecastResponse, ForecastHorizon
+        # Process results / handle engine-level unavailability, timeouts, and failures honestly
+        if not ok_fc or forecast is None:
+            if st_fc == "timeout":
+                monitoring_service.record_inference_timeout("patient_volume_model", t_fc, str(err_fc))
+            logger.error(f"[{req_id}] Forecast engine {st_fc}: {err_fc}")
+            engine_status["forecast"] = "timeout" if st_fc == "timeout" else "failed"
+            from ..schemas.deep_learning import ArrivalForecastResponse
             forecast = ArrivalForecastResponse(
-                horizons={"1h": 12, "3h": 36, "6h": 72, "24h": 280},
-                forecast_cards=[ForecastHorizon(id="3h", label="Next 3 Hours", value=36, unit="patients")],
-                predicted_peak_time="7:00 PM",
-                predicted_peak_rate=28,
-                trend="Stable",
+                is_available=False,
+                status="unavailable",
+                error=f"Forecast engine {st_fc}: {err_fc}" if err_fc else "Forecast engine unavailable.",
+                error_code="ENGINE_TIMEOUT" if st_fc == "timeout" else "ENGINE_FAILURE",
+                horizon="24h",
+                horizons={},
+                forecast_cards=[],
+                predicted_peak_time=None,
+                predicted_peak_rate=None,
+                trend="Unavailable",
                 series=[],
-                model_name="LSTM Neural Network (Fallback)",
+                model_name="Statistical Direct Ridge Forecaster",
+                forecast_source="UNAVAILABLE",
+                fallback_used=False,
             )
+        elif not getattr(forecast, "is_available", True):
+            engine_status["forecast"] = "unavailable"
+        elif getattr(forecast, "status", None) == "demo":
+            engine_status["forecast"] = "demo"
 
-        if err_cr or crowding is None:
-            logger.error(f"[{req_id}] Crowding engine failed: {err_cr}", exc_info=True)
-            engine_status["crowding_risk"] = "failed"
+        if not ok_cr or crowding is None:
+            if st_cr == "timeout":
+                monitoring_service.record_inference_timeout("crowding_model", t_cr, str(err_cr))
+            logger.error(f"[{req_id}] Crowding engine {st_cr}: {err_cr}")
+            engine_status["crowding_risk"] = "timeout" if st_cr == "timeout" else "failed"
             from ..schemas.supervised import CrowdingRiskResponse
             crowding = CrowdingRiskResponse(
                 crowding_level="MODERATE",
                 crowding_score=50,
                 probabilities={"Moderate": 0.6, "Low": 0.4},
                 model_name="XGBoost Classifier (Fallback)",
+                data_quality=DataQualityReport(
+                    status="unavailable",
+                    unavailable_signals=["crowding_risk_prediction"],
+                    warnings=["Crowding risk classification engine unavailable; risk score is fallback-derived."],
+                    impact_explanation="Crowding severity probabilities could not be computed from live model weights.",
+                ),
             )
 
-        if err_fl or flow is None:
-            logger.error(f"[{req_id}] Flow pattern engine failed: {err_fl}", exc_info=True)
-            engine_status["flow_pattern"] = "failed"
+        if not ok_fl or flow is None:
+            if st_fl == "timeout":
+                monitoring_service.record_inference_timeout("flow_pattern_model", t_fl, str(err_fl))
+            logger.error(f"[{req_id}] Flow pattern engine {st_fl}: {err_fl}")
+            engine_status["flow_pattern"] = "timeout" if st_fl == "timeout" else "failed"
             from ..schemas.unsupervised import FlowPatternResponse
             flow = FlowPatternResponse(
                 pattern_name="Medium Demand",
-                confidence=85.0,
                 cluster_id=1,
                 description="Standard operational baseline.",
                 current_point={"x": 50.0, "y": 50.0},
                 model_name="K-Means Clustering (Fallback)",
+                centroid_distance=None,
+                similarity_score=None,
+                distance_margin=None,
+                is_calibrated_probability=False,
+                confidence=None,
+                data_quality=DataQualityReport(
+                    status="unavailable",
+                    unavailable_signals=["flow_pattern_clustering"],
+                    warnings=["Flow pattern clustering engine unavailable; centroid metrics are omitted."],
+                    impact_explanation="Cluster assignment could not be computed in standardized PCA feature space.",
+                ),
             )
 
-        if err_sg or surge is None:
-            logger.error(f"[{req_id}] Surge engine failed: {err_sg}", exc_info=True)
-            engine_status["surge_detection"] = "failed"
+        if not ok_sg or surge is None:
+            if st_sg == "timeout":
+                monitoring_service.record_inference_timeout("high_demand_model", t_sg, str(err_sg))
+            logger.error(f"[{req_id}] Surge engine {st_sg}: {err_sg}")
+            engine_status["surge_detection"] = "timeout" if st_sg == "timeout" else "failed"
             from ..schemas.unsupervised import SurgeDetectionResponse
             surge = SurgeDetectionResponse(
                 is_surge=False,
@@ -157,6 +190,12 @@ class OverviewService:
                 detected_at="6:00 PM",
                 description="Arrival volume within expected operating limits.",
                 model_name="Surge Anomaly Detector (Fallback)",
+                data_quality=DataQualityReport(
+                    status="unavailable",
+                    unavailable_signals=["cluster_anomaly", "statistical_anomaly", "operational_threshold"],
+                    warnings=["One or more required detection signals are unavailable."],
+                    impact_explanation="Surge monitoring fell back safely because the surge detection engine did not complete.",
+                ),
             )
 
         t_tot = (time.perf_counter() - t_start) * 1000.0
@@ -167,11 +206,24 @@ class OverviewService:
             f"Crowding: {t_cr:.1f}ms | FlowPattern: {t_fl:.1f}ms | Surge: {t_sg:.1f}ms | Total: {t_tot:.1f}ms | Status: {status_str}"
         )
 
+        forecast_available = bool(getattr(forecast, "is_available", True)) and "3h" in (forecast.horizons or {})
+        forecast_clause = (
+            f"Patient demand is forecasted at {forecast.horizons['3h']} arrivals over the next 3 hours."
+            if forecast_available
+            else "Patient arrival forecast is currently unavailable (168 hourly hospital arrival observations required)."
+        )
+        flow_sim = getattr(flow, "similarity_score", None)
+        flow_dist = getattr(flow, "centroid_distance", None)
+        flow_detail = (
+            f"Cluster #{flow.cluster_id}, centroid distance {flow_dist:.2f}, similarity {flow_sim:.2f}"
+            if flow_dist is not None and flow_sim is not None
+            else f"Cluster #{flow.cluster_id}"
+        )
         summary_text = (
-            f"Patient demand is forecasted at {forecast.horizons.get('3h', 36)} arrivals over the next 3 hours. "
+            f"{forecast_clause} "
             f"Expected waiting time is currently {waiting.waiting_time_minutes:.0f} minutes with a {crowding.crowding_level} "
             f"crowding risk (score: {crowding.crowding_score}/100). Current flow pattern reflects {flow.pattern_name} "
-            f"({flow.confidence:.0f}% confidence) with {surge.status.lower()}."
+            f"({flow_detail}) with {surge.status.lower()}."
         )
 
         return DashboardOverviewResponse(
@@ -184,6 +236,99 @@ class OverviewService:
             request_id=req_id,
             execution_time_ms=round(t_tot, 2),
             engine_status=engine_status,
+            mode="DEMO" if str(state.forecast_mode or "").strip().lower() == "demo" else "REAL",
+            generated_at=datetime.now(timezone.utc).isoformat(),
+            observation_timestamp=getattr(forecast, "observation_timestamp", None) or state.observation_timestamp,
+            forecast_target_timestamp=getattr(forecast, "forecast_target_timestamp", None),
+            freshness_thresholds=get_prediction_freshness_config().to_dict(),
+            model_versions={
+                "forecast": str(getattr(forecast, "model_version", "1.0.0")),
+                "waiting_time": str(getattr(waiting, "model_version", "1.0.0")),
+                "crowding_risk": str(getattr(crowding, "model_version", "1.0.0")),
+                "flow_pattern": str(getattr(flow, "model_version", "1.0.0")),
+                "surge_detection": str(getattr(surge, "model_version", "1.0.0")),
+            },
+            validation_statuses={
+                "forecast": getattr(forecast, "validation_status", None),
+                "waiting_time": getattr(waiting, "validation_status", None),
+                "crowding_risk": getattr(crowding, "validation_status", None),
+                "flow_pattern": getattr(flow, "validation_status", None),
+                "surge_detection": getattr(surge, "validation_status", None),
+            },
+            data_quality=self._consolidate_overview_data_quality(
+                engine_status=engine_status,
+                sub_responses=(forecast, waiting, crowding, flow, surge),
+            ),
+        )
+
+    @staticmethod
+    def _consolidate_overview_data_quality(
+        engine_status: Dict[str, str],
+        sub_responses: tuple,
+    ) -> DataQualityReport:
+        missing_fields: List[str] = []
+        unavailable_signals: List[str] = []
+        estimated_fields: List[str] = []
+        warnings: List[str] = []
+        impacts: List[str] = []
+        history_status = None
+
+        seen_warnings = set()
+        seen_unavail = set()
+        seen_missing = set()
+        seen_est = set()
+        seen_impacts = set()
+
+        for resp in sub_responses:
+            dq = getattr(resp, "data_quality", None)
+            if dq is None:
+                continue
+            if getattr(dq, "history_status", None) is not None and history_status is None:
+                history_status = dq.history_status
+            for f in getattr(dq, "missing_fields", []) or []:
+                if f not in seen_missing:
+                    seen_missing.add(f)
+                    missing_fields.append(f)
+            for s in getattr(dq, "unavailable_signals", []) or []:
+                if s not in seen_unavail:
+                    seen_unavail.add(s)
+                    unavailable_signals.append(s)
+            for e in getattr(dq, "estimated_fields", []) or []:
+                if e not in seen_est:
+                    seen_est.add(e)
+                    estimated_fields.append(e)
+            for w in getattr(dq, "warnings", []) or []:
+                if w and w not in seen_warnings:
+                    seen_warnings.add(w)
+                    warnings.append(w)
+            imp = getattr(dq, "impact_explanation", None)
+            if imp and imp not in seen_impacts:
+                seen_impacts.add(imp)
+                impacts.append(imp)
+
+        statuses = list(engine_status.values())
+        failed_or_unavail = [s for s in statuses if s in ("failed", "timeout", "unavailable")]
+        all_down = len(statuses) > 0 and len(failed_or_unavail) == len(statuses)
+
+        sub_statuses = [
+            getattr(getattr(r, "data_quality", None), "status", "complete")
+            for r in sub_responses
+        ]
+        if all_down:
+            agg_status = "unavailable"
+        elif failed_or_unavail or any(s != "complete" for s in sub_statuses):
+            agg_status = "partial"
+        else:
+            agg_status = "complete"
+
+        return DataQualityReport(
+            status=agg_status,
+            missing_fields=missing_fields,
+            estimated_fields=estimated_fields,
+            unavailable_signals=unavailable_signals,
+            warnings=warnings,
+            impact_explanation=" ".join(impacts) if impacts else None,
+            history_status=history_status,
         )
 
     def answer_assistant_query(self, query_req: AssistantQueryRequest) -> AssistantQueryResponse:
@@ -196,7 +341,7 @@ class OverviewService:
         # Lazy import of orchestrator service to prevent circular dependency
         from .orchestrator_service import orchestrator_service
         try:
-            orch = orchestrator_service.analyze_operations(state)
+            orch = orchestrator_service.analyze_operations(state, overview=overview)
         except Exception:
             orch = None
 
@@ -207,6 +352,19 @@ class OverviewService:
         nurse_ratio = w_assess.nurse_load_ratio if w_assess else round((state.patients_waiting + state.occupancy_percent * 0.35) / max(1.0, state.available_nurses), 1)
         top_issue = orch.prioritized_issues[0] if orch and orch.prioritized_issues else None
         top_rec = orch.recommended_actions[0] if orch and orch.recommended_actions else None
+
+        fc_available = bool(getattr(overview.forecast, "is_available", True)) and "3h" in (overview.forecast.horizons or {})
+        fc_3h_display = str(overview.forecast.horizons["3h"]) if fc_available else "Unavailable"
+        fc_peak_rate_display = (
+            f"{overview.forecast.predicted_peak_rate} pts/hr"
+            if fc_available and overview.forecast.predicted_peak_rate is not None
+            else "Unavailable"
+        )
+        fc_peak_time_display = (
+            overview.forecast.predicted_peak_time
+            if fc_available and overview.forecast.predicted_peak_time
+            else "Unavailable (insufficient 168h history)"
+        )
 
         # 1. Biggest Issue / What Needs Attention
         if any(k in q for k in ["biggest issue", "needs attention", "attention right now", "biggest concern", "primary issue"]):
@@ -219,7 +377,7 @@ class OverviewService:
                     f"• **Top Priority Issue**: [{top_issue.severity}] {top_issue.category} - {top_issue.title}\n"
                     f"• **Current Telemetry**: Occupancy {state.occupancy_percent:.0f}%, {state.patients_waiting:.0f} waiting, {state.available_beds:.0f} beds available\n\n"
                     f"**FORECAST**:\n"
-                    f"• **3h Arrival Projection**: {overview.forecast.horizons.get('3h', 36)} patients (Peak: {overview.forecast.predicted_peak_rate} pts/hr at {overview.forecast.predicted_peak_time})\n"
+                    f"• **3h Arrival Projection**: {fc_3h_display} patients (Peak: {fc_peak_rate_display} at {fc_peak_time_display})\n"
                     f"• **Wait Time Projection**: {overview.waiting_time.waiting_time_minutes:.0f} minutes average\n\n"
                     f"**RECOMMENDED OPERATIONAL ACTION**:\n"
                     f"• **Action**: {top_rec.title}\n"
@@ -250,7 +408,7 @@ class OverviewService:
                 f"• **Nurse Load Ratio**: {nurse_ratio} active patients/RN\n"
                 f"• **Bed Occupancy**: {state.occupancy_percent:.0f}% with {state.patients_waiting:.0f} patients waiting\n\n"
                 f"**FORECAST**:\n"
-                f"• **Arrival Velocity**: {state.arrival_rate:.0f} pts/hr (Projected 3h arrivals: {overview.forecast.horizons.get('3h', 36)})\n"
+                f"• **Arrival Velocity**: {state.arrival_rate:.0f} pts/hr (Projected 3h arrivals: {fc_3h_display})\n"
                 f"• **Expected Wait Time**: {overview.waiting_time.waiting_time_minutes:.0f} minutes (trend: {overview.waiting_time.trend})\n\n"
                 f"**SIMULATION**:\n"
                 f"• Simulate adding staff or expanding bed capacity in the **⚡ Scenario Simulator** to evaluate workload reduction.\n\n"
@@ -274,8 +432,8 @@ class OverviewService:
                 f"• **Active Triage Queue**: {state.patients_waiting:.0f} patients\n\n"
                 f"**FORECAST**:\n"
                 f"• **Upcoming Workload Trajectory**: {upcoming_level} Risk\n"
-                f"• **Projected Peak**: {overview.forecast.predicted_peak_rate} pts/hr expected around {overview.forecast.predicted_peak_time}\n"
-                f"• **3h Cumulative Demand**: {overview.forecast.horizons.get('3h', 36)} expected arrivals\n"
+                f"• **Projected Peak**: {fc_peak_rate_display} expected around {fc_peak_time_display}\n"
+                f"• **3h Cumulative Demand**: {fc_3h_display} expected arrivals\n"
                 f"• **Wait Time Trajectory**: {overview.waiting_time.waiting_time_minutes:.0f} min (projected 1h: {overview.waiting_time.predicted_1h:.0f} min)\n\n"
                 f"**SIMULATION**:\n"
                 f"• Test pre-staging shift overlaps in the **⚡ Scenario Simulator** ahead of the peak arrival window.\n\n"
@@ -284,9 +442,9 @@ class OverviewService:
             )
             insights = [
                 AssistantInsightItem(label="Upcoming Risk", value=upcoming_level, icon="TrendingUp", tone="red" if upcoming_level in ["HIGH", "CRITICAL"] else "amber"),
-                AssistantInsightItem(label="Peak Rate", value=f"{overview.forecast.predicted_peak_rate}/hr", icon="Clock", tone="blue"),
-                AssistantInsightItem(label="Peak Window", value=overview.forecast.predicted_peak_time, icon="Clock", tone="teal"),
-                AssistantInsightItem(label="3h Forecast", value=str(overview.forecast.horizons.get('3h', 36)), icon="Users", tone="amber"),
+                AssistantInsightItem(label="Peak Rate", value=f"{overview.forecast.predicted_peak_rate}/hr" if fc_available and overview.forecast.predicted_peak_rate is not None else "Unavailable", icon="Clock", tone="blue"),
+                AssistantInsightItem(label="Peak Window", value=fc_peak_time_display, icon="Clock", tone="teal"),
+                AssistantInsightItem(label="3h Forecast", value=fc_3h_display, icon="Users", tone="amber"),
             ]
 
         # 4. Why Triage Capacity Flagged
@@ -352,7 +510,7 @@ class OverviewService:
                 f"• **Waiting Queue**: {state.patients_waiting:.0f} patients waiting\n"
                 f"• **Doctor Load**: {doc_ratio} pts/MD | **Nurse Load**: {nurse_ratio} pts/RN\n\n"
                 f"**FORECAST**:\n"
-                f"• **3h Demand**: {overview.forecast.horizons.get('3h', 36)} expected arrivals\n"
+                f"• **3h Demand**: {fc_3h_display} expected arrivals\n"
                 f"• **Crowding Score**: {overview.crowding_risk.crowding_score}/100 ({overview.crowding_risk.crowding_level})\n\n"
                 f"**RECOMMENDED ACTION**:\n"
                 f"• **Mitigation**: {top_rec.title if top_rec else 'Reallocate staff to bottleneck area.'}\n\n"
@@ -379,7 +537,7 @@ class OverviewService:
                 f"• **Bed Occupancy**: {state.occupancy_percent:.0f}%\n"
                 f"• **Patients Waiting**: {state.patients_waiting:.0f} patients\n\n"
                 f"**FORECAST**:\n"
-                f"• **Upcoming 3h Influx**: {overview.forecast.horizons.get('3h', 36)} expected arrivals\n\n"
+                f"• **Upcoming 3h Influx**: {fc_3h_display} expected arrivals\n\n"
                 f"**XAI TREE SHAP CONTRIBUTING FACTORS**:\n"
                 f"• **Primary Rationale**: {expl.detection_rationale if expl else 'High bed occupancy correlated with rising arrival velocity.'}\n"
                 f"• **Strongest Influencer**: {expl.strongest_influencer if expl else 'Bed Occupancy Percent.'}\n\n"
@@ -398,14 +556,14 @@ class OverviewService:
         # 8. Standard Fallback Queries (busiest, wait times, surge, flow, general)
         elif "busiest" in q or "peak" in q or "when" in q:
             text = (
-                f"Patient arrivals are expected to peak around {overview.forecast.predicted_peak_time} "
-                f"with an arrival velocity of {overview.forecast.predicted_peak_rate} patients/hour. "
-                f"The next 3-hour projection indicates {overview.forecast.horizons.get('3h', 36)} cumulative arrivals, "
+                f"Patient arrivals are expected to peak around {fc_peak_time_display} "
+                f"with an arrival velocity of {fc_peak_rate_display}. "
+                f"The next 3-hour projection indicates {fc_3h_display} cumulative arrivals, "
                 f"bringing crowding risk to {overview.crowding_risk.crowding_level}."
             )
             insights = [
-                AssistantInsightItem(label="Expected Arrivals", value=str(overview.forecast.horizons.get('3h', 36)), icon="Users", tone="blue"),
-                AssistantInsightItem(label="Peak Time", value=overview.forecast.predicted_peak_time, icon="Clock", tone="teal"),
+                AssistantInsightItem(label="Expected Arrivals", value=fc_3h_display, icon="Users", tone="blue"),
+                AssistantInsightItem(label="Peak Time", value=fc_peak_time_display, icon="Clock", tone="teal"),
                 AssistantInsightItem(label="Crowding Risk", value=overview.crowding_risk.crowding_level, icon="AlertTriangle", tone="red" if overview.crowding_risk.crowding_level in ["HIGH", "CRITICAL"] else "amber"),
                 AssistantInsightItem(label="Expected Wait", value=f"{overview.waiting_time.waiting_time_minutes:.0f} min", icon="Timer", tone="amber"),
             ]
@@ -434,14 +592,19 @@ class OverviewService:
                 AssistantInsightItem(label="Baseline", value=f"{overview.surge_detection.normal_arrival_rate}/hr", icon="Clock", tone="teal"),
             ]
         elif "flow" in q or "pattern" in q:
+            cdist = getattr(overview.flow_pattern, "centroid_distance", None)
+            sim = getattr(overview.flow_pattern, "similarity_score", None)
+            dist_txt = f"{cdist:.2f} SD" if cdist is not None else "Unavailable"
+            sim_txt = f"{sim:.2f} (non-probabilistic)" if sim is not None else "Unavailable"
             text = (
-                f"The ER is exhibiting a '{overview.flow_pattern.pattern_name}' pattern with {overview.flow_pattern.confidence:.0f}% "
-                f"confidence. {overview.flow_pattern.description}"
+                f"The ER is assigned to K-Means Cluster #{overview.flow_pattern.cluster_id} "
+                f"('{overview.flow_pattern.pattern_name}'; centroid distance: {dist_txt}, "
+                f"similarity index: {sim_txt}). {overview.flow_pattern.description}"
             )
             insights = [
                 AssistantInsightItem(label="Flow Pattern", value=overview.flow_pattern.pattern_name, icon="Activity", tone="blue"),
-                AssistantInsightItem(label="Confidence", value=f"{overview.flow_pattern.confidence:.0f}%", icon="Cpu", tone="teal"),
-                AssistantInsightItem(label="Peak Time", value=overview.forecast.predicted_peak_time, icon="Clock", tone="amber"),
+                AssistantInsightItem(label="Centroid Dist.", value=dist_txt, icon="Cpu", tone="teal"),
+                AssistantInsightItem(label="Similarity Index", value=f"{sim:.2f}" if sim is not None else "--", icon="Activity", tone="blue"),
                 AssistantInsightItem(label="Crowding Risk", value=overview.crowding_risk.crowding_level, icon="AlertTriangle", tone="red" if overview.crowding_risk.crowding_level in ["HIGH", "CRITICAL"] else "amber"),
             ]
         else:
@@ -452,7 +615,7 @@ class OverviewService:
                 f"• Bed Occupancy: {state.occupancy_percent:.0f}%\n"
                 f"• Patients Waiting: {state.patients_waiting:.0f} patients\n\n"
                 f"**FORECAST**:\n"
-                f"• Predicted 3h Arrivals: {overview.forecast.horizons.get('3h', 36)}\n"
+                f"• Predicted 3h Arrivals: {fc_3h_display}\n"
                 f"• Average Wait Time: {overview.waiting_time.waiting_time_minutes:.0f} min\n"
                 f"• Crowding Risk: {overview.crowding_risk.crowding_level}\n\n"
                 f"**SIMULATION**:\n"
@@ -463,7 +626,7 @@ class OverviewService:
             insights = [
                 AssistantInsightItem(label="Wait Time", value=f"{overview.waiting_time.waiting_time_minutes:.0f} min", icon="Timer", tone="amber"),
                 AssistantInsightItem(label="Crowding", value=overview.crowding_risk.crowding_level, icon="AlertTriangle", tone="red" if overview.crowding_risk.crowding_level in ["HIGH", "CRITICAL"] else "teal"),
-                AssistantInsightItem(label="3h Forecast", value=str(overview.forecast.horizons.get('3h', 36)), icon="Users", tone="blue"),
+                AssistantInsightItem(label="3h Forecast", value=fc_3h_display, icon="Users", tone="blue"),
                 AssistantInsightItem(label="Pattern", value=overview.flow_pattern.pattern_name, icon="Activity", tone="teal"),
             ]
 

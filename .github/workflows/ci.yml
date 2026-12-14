@@ -23,22 +23,19 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: erflow_project/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install Frontend Dependencies
-        run: |
-          cd erflow_project
-          npm ci
+        run: npm ci
 
       - name: Run Linter
-        run: |
-          cd erflow_project
-          npm run lint
+        run: npm run lint
+
+      - name: Run Frontend Regression Tests
+        run: npm test
 
       - name: Run Production Build
-        run: |
-          cd erflow_project
-          npm run build
+        run: npm run build
         env:
           VITE_API_BASE_URL: "http://localhost:8000"
           VITE_CHATBOT_API_URL: "http://localhost:8001"
@@ -57,14 +54,21 @@ jobs:
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11.9'
           cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            chatbot/requirements.txt
+            requirements-dev.txt
 
-      - name: Install Backend Dependencies
+      - name: Install Backend & Test Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Verify Reproducible Environment & Artifacts
+        run: |
+          PYTHONPATH=. python scripts/verify_environment.py --scope backend
 
       - name: Run Backend Unit & API Tests
         run: |
@@ -84,14 +88,17 @@ jobs:
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11.9'
           cache: 'pip'
-          cache-dependency-path: chatbot/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            chatbot/requirements.txt
+            requirements-dev.txt
 
-      - name: Install Chatbot Dependencies
+      - name: Install Chatbot & Test Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r chatbot/requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Run Chatbot Unit & API Tests
         run: |
@@ -111,16 +118,19 @@ jobs:
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11.9'
           cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            chatbot/requirements.txt
+            requirements-dev.txt
 
       - name: Install ML Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt
-          pip install -r chatbot/requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Verify Model Artifact Loading & Non-NaN Responses
         run: |
+          PYTHONPATH=. python scripts/verify_environment.py --scope backend
           PYTHONPATH=. python -m pytest -v backend/tests/test_backend_inference.py backend/tests/test_lstm_forecasting.py chatbot/tests/test_model_monitoring.py

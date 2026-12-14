@@ -8,13 +8,39 @@ _CHATBOT = _ROOT / "chatbot"
 if str(_CHATBOT) not in sys.path:
     sys.path.insert(0, str(_CHATBOT))
 
+import httpx
 import pytest
+from backend.main import app as backend_app
+from backend.services.artifact_loader import artifact_loader
 from backend.schemas.hospital_state import HospitalState
 from backend.schemas.overview import AssistantQueryRequest
 from backend.services.overview_service import overview_service
 from app.chatbot.chatbot_service import chatbot_service
+from app.ml_service.backend_client import backend_client
 from app.schemas.chat_schema import ChatRequest
 from app.schemas.prediction_schema import Intent
+
+
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def wire_chatbot_backend_transport():
+    if not artifact_loader.is_loaded:
+        artifact_loader.load_all()
+    tc = TestClient(backend_app)
+    backend_client.set_transport(
+        httpx.MockTransport(
+            lambda req: tc.request(
+                method=req.method,
+                url=str(req.url),
+                headers=dict(req.headers),
+                content=req.content,
+            )
+        )
+    )
+    yield
+    backend_client.set_transport(None)
 
 
 def test_assistant_query_orchestrator_biggest_issue():

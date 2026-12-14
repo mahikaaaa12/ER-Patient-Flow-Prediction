@@ -22,28 +22,28 @@ export default function MetricCard({ label, value, unit, icon: Icon, tone = "nav
 
   return (
     <div
-      className={`rounded-lg border border-border bg-surface p-3.5 shadow-soft ${
+      className={`min-w-0 rounded-xl border border-border/80 bg-surface p-3.5 sm:p-4 ${
         isCenter ? "text-center" : "flex items-center gap-3"
       }`}
     >
       {Icon && !isCenter && (
-        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${TONE_ICON_BG[tone]}`}>
-          <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${TONE_ICON_BG[tone]}`}>
+          <Icon className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
         </span>
       )}
       <div className={isCenter ? "" : "min-w-0"}>
         {Icon && isCenter && (
           <span
-            className={`mx-auto mb-1.5 flex h-7 w-7 items-center justify-center rounded-md ${TONE_ICON_BG[tone]}`}
+            className={`mx-auto mb-1.5 flex h-7 w-7 items-center justify-center rounded-lg ${TONE_ICON_BG[tone]}`}
           >
             <Icon className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </span>
         )}
-        <p className={`font-mono text-2xl font-bold tracking-tight sm:text-[1.65rem] ${TONE_TEXT[tone]}`}>
+        <p className={`font-mono text-2xl font-semibold tracking-tight sm:text-[1.65rem] ${TONE_TEXT[tone]}`}>
           {value}
           {unit && <span className="ml-1 text-xs font-semibold text-navy-soft sm:text-sm">{unit}</span>}
         </p>
-        <p className="mt-0.5 truncate text-[11px] font-semibold uppercase tracking-wider text-navy-soft">{label}</p>
+        <p className="mt-1 truncate text-xs font-medium text-navy-soft">{label}</p>
       </div>
     </div>
   );

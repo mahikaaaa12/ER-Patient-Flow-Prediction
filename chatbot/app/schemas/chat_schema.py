@@ -33,6 +33,8 @@ class ChatResponse(BaseModel):
     data: Optional[Dict[str, Any]] = Field(default=None, description="Prediction or RAG data payload, or null if unavailable")
     confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Confidence score for the detected intent or retrieval")
     session_id: str = Field(..., description="Conversation session ID")
+    mode: str = Field(default="REAL", description="Authoritative operating mode ('REAL' or 'DEMO') used for this response")
+    request_id: Optional[str] = Field(default=None, description="End-to-end request correlation ID")
     timestamp: datetime = Field(default_factory=datetime.utcnow, description="Response timestamp")
 
 

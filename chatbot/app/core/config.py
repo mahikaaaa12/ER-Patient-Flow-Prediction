@@ -20,29 +20,64 @@ class Settings(BaseSettings):
     MAX_HISTORY_PER_SESSION: int = Field(default=50, description="Max conversation turns preserved per session")
 
     # ==========================================
-    # ML Model Directory & Artifact Paths
-    # (Configurable, relative paths, no hardcoded absolute paths)
+    # Main ML Backend Internal API Client Config
     # ==========================================
-    MODEL_DIR: str = Field(default="./models", description="Base directory containing trained model files")
-    MODEL_REGISTRY_PATH: str = Field(default="./models", description="Alias for model directory")
-    MODEL_VERSION: str = Field(default="1.0.0", description="Target model release version")
+    BACKEND_API_BASE_URL: str = Field(
+        default="http://localhost:8000",
+        description="Base URL of the authoritative ERFlow ML Inference Backend service",
+    )
+    ML_BACKEND_URL: Optional[str] = Field(
+        default=None,
+        description="Optional alias overriding BACKEND_API_BASE_URL when configured",
+    )
+    BACKEND_CONNECT_TIMEOUT_SECONDS: float = Field(
+        default=3.0,
+        ge=0.1,
+        description="TCP connection timeout in seconds for backend API calls",
+    )
+    BACKEND_READ_TIMEOUT_SECONDS: float = Field(
+        default=15.0,
+        ge=0.5,
+        description="HTTP read timeout in seconds for backend API calls",
+    )
+    BACKEND_MAX_RETRIES: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Bounded retries on transient connection/5xx failures only (never 4xx)",
+    )
+    BACKEND_INTERNAL_AUTH_TOKEN: Optional[str] = Field(
+        default=None,
+        description="Optional server-to-server token sent via X-Internal-Service-Token; never logged or exposed to frontend",
+    )
+    AUTH_JWT_SECRET: Optional[str] = Field(
+        default=None,
+        description="Shared HMAC JWT secret matching backend AUTH_JWT_SECRET for verifying user sessions",
+    )
+    ERFLOW_AUTH_SECRET_KEY: Optional[str] = Field(
+        default=None,
+        description="Optional alias for AUTH_JWT_SECRET",
+    )
+    AUTH_STRICT_INTROSPECTION: bool = Field(
+        default=False,
+        description="When true, fail closed if backend introspection endpoint cannot be reached",
+    )
+    PREDICTION_STALE_SECONDS: int = Field(
+        default=300,
+        ge=1,
+        description="Age threshold (seconds) after which cached/returned prediction results are marked stale",
+    )
 
-    PATIENT_VOLUME_MODEL_PATH: str = Field(
-        default="./models/patient_volume_model.pkl",
-        description="Relative path to trained patient volume forecast model artifact",
-    )
-    WAITING_TIME_MODEL_PATH: str = Field(
-        default="./models/waiting_time_model.pkl",
-        description="Relative path to trained waiting time prediction model artifact",
-    )
-    CROWDING_MODEL_PATH: str = Field(
-        default="./models/crowding_model.pkl",
-        description="Relative path to trained ED crowding prediction model artifact",
-    )
-    HIGH_DEMAND_MODEL_PATH: str = Field(
-        default="./models/high_demand_model.pkl",
-        description="Relative path to trained high-demand surge prediction model artifact",
-    )
+    # ==========================================
+    # Legacy Model Config Fields (Preserved for Config Validation Compatibility)
+    # ==========================================
+    MODEL_DIR: str = Field(default="./models", description="Legacy config directory path (unused in proxy architecture)")
+    MODEL_REGISTRY_PATH: str = Field(default="./models", description="Legacy registry path alias")
+    MODEL_VERSION: str = Field(default="1.0.0", description="Target model release version")
+    PATIENT_VOLUME_MODEL_PATH: str = Field(default="./models/patient_volume_model.pkl")
+    WAITING_TIME_MODEL_PATH: str = Field(default="./models/waiting_time_model.pkl")
+    CROWDING_MODEL_PATH: str = Field(default="./models/crowding_model.pkl")
+    HIGH_DEMAND_MODEL_PATH: str = Field(default="./models/high_demand_model.pkl")
 
     # Developer Mock Mode (FOR TESTING / DEVELOPMENT PIPELINE ONLY)
     USE_MOCK_MODE: bool = Field(default=False, description="Enable development mock ML provider for architecture testing")
@@ -55,8 +90,13 @@ class Settings(BaseSettings):
     )
 
     @property
+    def effective_backend_url(self) -> str:
+        raw = self.ML_BACKEND_URL or self.BACKEND_API_BASE_URL or "http://localhost:8000"
+        return raw.rstrip("/")
+
+    @property
     def model_paths(self) -> Dict[str, Path]:
-        """Returns resolved Path objects for each model artifact."""
+        """Returns resolved Path objects for legacy config compatibility tests."""
         return {
             "patient_volume_model": Path(self.PATIENT_VOLUME_MODEL_PATH),
             "waiting_time_model": Path(self.WAITING_TIME_MODEL_PATH),
@@ -65,7 +105,7 @@ class Settings(BaseSettings):
         }
 
     def check_configured_models(self) -> Dict[str, bool]:
-        """Checks if configured model files exist on disk without failing."""
+        """Checks if configured paths exist on disk without failing."""
         return {name: path.exists() for name, path in self.model_paths.items()}
 
 

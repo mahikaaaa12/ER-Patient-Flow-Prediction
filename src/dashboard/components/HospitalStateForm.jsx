@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SlidersHorizontal, Play, RotateCcw, AlertCircle } from "lucide-react";
 import StepperControl from "./StepperControl";
+import { validateHospitalOperationalInput } from "../../services/apiError";
 
 export const DEFAULT_HOSPITAL_STATE = {
   hour_of_day: 18,
@@ -48,17 +49,9 @@ export default function HospitalStateForm({ onSubmit, loading, initialValues }) 
   }
 
   function validate() {
-    const errs = {};
-    if (form.arrival_rate < 0 || isNaN(form.arrival_rate)) errs.arrival_rate = "Must be ≥ 0";
-    if (form.available_beds < 0 || isNaN(form.available_beds)) errs.available_beds = "Must be ≥ 0";
-    if (form.available_doctors < 0 || isNaN(form.available_doctors)) errs.available_doctors = "Must be ≥ 0";
-    if (form.available_nurses < 0 || isNaN(form.available_nurses)) errs.available_nurses = "Must be ≥ 0";
-    if (form.patients_waiting < 0 || isNaN(form.patients_waiting)) errs.patients_waiting = "Must be ≥ 0";
-    if (form.occupancy_percent < 0 || form.occupancy_percent > 100 || isNaN(form.occupancy_percent)) {
-      errs.occupancy_percent = "Must be between 0 and 100%";
-    }
+    const { valid, errors: errs } = validateHospitalOperationalInput(form);
     setErrors(errs);
-    return Object.keys(errs).length === 0;
+    return valid;
   }
 
   function handleSubmit(e) {

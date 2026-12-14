@@ -1,57 +1,131 @@
 version: '3.8'
 
+networks:
+  erflow-net:
+    driver: bridge
+
+volumes:
+  erflow-pgdata:
+
 services:
-  # 1. FastAPI ML Inference Backend
+  # 0. PostgreSQL Persistence for Action Queue & Audit Trail
+  postgres:
+    image: postgres:16-alpine
+    container_name: erflow-postgres
+    networks:
+      - erflow-net
+    volumes:
+      - erflow-pgdata:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-erflow}
+      - POSTGRES_USER=${POSTGRES_USER:-erflow}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-erflow} -d $${POSTGRES_DB:-erflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # 1. Authoritative FastAPI ML Inference Backend
   ml-backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     container_name: erflow-ml-backend
+    networks:
+      - erflow-net
     ports:
       - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       - APP_ENV=${APP_ENV:-production}
       - HOST=0.0.0.0
       - PORT=8000
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-erflow}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-erflow}}
+      - ERFLOW_REQUIRE_POSTGRES=${ERFLOW_REQUIRE_POSTGRES:-true}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-10}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-20}
+      - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-10}
+      - DB_POOL_RECYCLE=${DB_POOL_RECYCLE:-1800}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env}
+      - BACKEND_INTERNAL_AUTH_TOKEN=${BACKEND_INTERNAL_AUTH_TOKEN:?Set BACKEND_INTERNAL_AUTH_TOKEN in .env}
+      - AUTH_REGISTRATION_ENABLED=${AUTH_REGISTRATION_ENABLED:-false}
+      - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-true}
+      - AUTH_COOKIE_SAMESITE=${AUTH_COOKIE_SAMESITE:-lax}
+      - AUTH_ACCESS_TOKEN_TTL_SECONDS=${AUTH_ACCESS_TOKEN_TTL_SECONDS:-900}
+      - AUTH_REFRESH_TOKEN_TTL_SECONDS=${AUTH_REFRESH_TOKEN_TTL_SECONDS:-604800}
+      - ERFLOW_OCCUPANCY_TOLERANCE_PCT=${ERFLOW_OCCUPANCY_TOLERANCE_PCT:-15.0}
+      - ERFLOW_SEVERITY_MIN=${ERFLOW_SEVERITY_MIN:-1.0}
+      - ERFLOW_SEVERITY_MAX=${ERFLOW_SEVERITY_MAX:-5.0}
+      - ERFLOW_INFERENCE_MAX_WORKERS=${ERFLOW_INFERENCE_MAX_WORKERS:-4}
+      - ERFLOW_OVERVIEW_ENGINE_WORKERS=${ERFLOW_OVERVIEW_ENGINE_WORKERS:-6}
+      - ERFLOW_MAX_PENDING_TASKS=${ERFLOW_MAX_PENDING_TASKS:-16}
+      - ERFLOW_MAX_CONCURRENT_OVERVIEW=${ERFLOW_MAX_CONCURRENT_OVERVIEW:-4}
+      - ERFLOW_INFERENCE_REQUEST_TIMEOUT_SECONDS=${ERFLOW_INFERENCE_REQUEST_TIMEOUT_SECONDS:-15.0}
+      - ERFLOW_INFERENCE_QUEUE_TIMEOUT_SECONDS=${ERFLOW_INFERENCE_QUEUE_TIMEOUT_SECONDS:-2.0}
+      - ERFLOW_ENGINE_TIMEOUT_SECONDS=${ERFLOW_ENGINE_TIMEOUT_SECONDS:-8.0}
+      - ERFLOW_RETRY_AFTER_SECONDS=${ERFLOW_RETRY_AFTER_SECONDS:-2}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s
       timeout: 5s
-      retries: 3
-      start_period: 15s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
 
-  # 2. FastAPI AI Assistant Chatbot Microservice
+  # 2. FastAPI Conversational & RAG Assistant Microservice (delegates ML inference to ml-backend)
   chatbot:
     build:
       context: .
       dockerfile: chatbot/Dockerfile
     container_name: erflow-chatbot
+    networks:
+      - erflow-net
     ports:
       - "8001:8001"
     environment:
       - APP_ENV=${APP_ENV:-production}
       - HOST=0.0.0.0
       - PORT=8001
+      - BACKEND_API_BASE_URL=${BACKEND_API_BASE_URL:-http://ml-backend:8000}
+      - BACKEND_CONNECT_TIMEOUT_SECONDS=${BACKEND_CONNECT_TIMEOUT_SECONDS:-3.0}
+      - BACKEND_READ_TIMEOUT_SECONDS=${BACKEND_READ_TIMEOUT_SECONDS:-15.0}
+      - BACKEND_MAX_RETRIES=${BACKEND_MAX_RETRIES:-2}
+      - PREDICTION_STALE_SECONDS=${PREDICTION_STALE_SECONDS:-300}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env}
+      - BACKEND_INTERNAL_AUTH_TOKEN=${BACKEND_INTERNAL_AUTH_TOKEN:?Set BACKEND_INTERNAL_AUTH_TOKEN in .env}
+      - AUTH_STRICT_INTROSPECTION=${AUTH_STRICT_INTROSPECTION:-true}
+      - RAG_ENABLED=${RAG_ENABLED:-true}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000}
       - USE_MOCK_MODE=${USE_MOCK_MODE:-false}
       - USE_MOCK_MODELS=${USE_MOCK_MODELS:-false}
+    depends_on:
+      ml-backend:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/api/health')"]
       interval: 10s
       timeout: 5s
-      retries: 3
-      start_period: 15s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
 
   # 3. React / Vite Dashboard Frontend
   frontend:
     build:
       context: .
-      dockerfile: erflow_project/Dockerfile
+      dockerfile: Dockerfile
       args:
         - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://localhost:8000}
         - VITE_CHATBOT_API_URL=${VITE_CHATBOT_API_URL:-http://localhost:8001}
     container_name: erflow-frontend
+    networks:
+      - erflow-net
     ports:
       - "5173:80"
     depends_on:

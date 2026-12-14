@@ -58,7 +58,7 @@ class MLMonitoringService:
         names = {
             "waiting_time_model": "Supervised XGBoost Regressor",
             "crowding_model": "Supervised XGBoost Classifier",
-            "high_demand_model": "Operational Surge Anomaly Detector",
+            "high_demand_model": "Hybrid K-Means and Statistical Surge Detector",
             "flow_pattern_model": "Unsupervised K-Means + PCA",
             "patient_volume_model": "Deep Learning LSTM",
         }

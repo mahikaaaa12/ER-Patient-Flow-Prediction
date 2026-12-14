@@ -16,7 +16,6 @@ import MetricCard from "../components/MetricCard";
 import ModelBadge from "../components/ModelBadge";
 import StatusBadge from "../components/StatusBadge";
 import CentralContextBanner from "../components/CentralContextBanner";
-import { useMode } from "../../context/ModeContext";
 import { useERContext } from "../../context/ERContext";
 
 const SHIFT_OPTIONS = [
@@ -27,7 +26,6 @@ const SHIFT_OPTIONS = [
 ];
 
 export default function Reports() {
-  const { isRealMode, isDemoMode } = useMode();
   const { operationalState, predictions } = useERContext();
   const [selectedShift, setSelectedShift] = useState("current");
   const [exporting, setExporting] = useState(false);
@@ -46,12 +44,16 @@ export default function Reports() {
     setTimeout(() => {
       const csvContent =
         "data:text/csv;charset=utf-8," +
-        "Metric,Value,Baseline,Status\n" +
-        `Occupancy,${operationalState.occupancy_percent}%,75%,Active\n` +
-        `Patients Waiting,${operationalState.patients_waiting},20,Active\n` +
-        `Arrival Rate,${operationalState.arrival_rate} pts/hr,28 pts/hr,Active\n` +
-        `Available Beds,${operationalState.available_beds},12,Active\n` +
-        `Expected Wait Time,${Math.round(predictions?.waiting_time?.waiting_time_minutes || 42)} min,30 min,Evaluated\n`;
+        "Metric,Current Snapshot,Historical Baseline,Assessment\n" +
+        `Occupancy,${operationalState.occupancy_percent}%,Unavailable,Snapshot only\n` +
+        `Patients Waiting,${operationalState.patients_waiting},Unavailable,Snapshot only\n` +
+        `Arrival Rate,${operationalState.arrival_rate} pts/hr,Unavailable,Snapshot only\n` +
+        `Available Beds,${operationalState.available_beds},Unavailable,Snapshot only\n` +
+        `Expected Wait Time,${
+          predictions?.waiting_time?.waiting_time_minutes != null
+            ? `${Math.round(predictions.waiting_time.waiting_time_minutes)} min`
+            : "Unavailable"
+        },Unavailable,Model output\n`;
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement("a");
       link.setAttribute("href", encodedUri);
@@ -65,22 +67,10 @@ export default function Reports() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Demo Mode Notice */}
-      {isDemoMode && (
-        <div className="flex items-center justify-between rounded-lg border border-amber/40 bg-amber-tint px-4 py-3 text-[13px] text-amber-dark">
-          <div className="flex items-center gap-2 font-medium">
-            <span className="rounded bg-amber px-2 py-0.5 text-[11px] font-bold text-white uppercase">
-              DEMO MODE
-            </span>
-            <span>Displaying synthetic shift report metrics. Switch to REAL ML MODE in the header for live report generation.</span>
-          </div>
-        </div>
-      )}
-
       <PageHeader
         section="TELEMETRY & REPORTS"
         title="Shift & Operational Reports"
-        subtitle="Shift summaries, throughput compliance, bed occupancy metrics, and ML prediction telemetry reports."
+        subtitle="Current operational snapshot and available model outputs. Historical shift data requires a connected telemetry source."
         action={
           <div className="flex items-center gap-2">
             <button
@@ -112,6 +102,9 @@ export default function Reports() {
             <p className="text-[12px] text-navy-soft">
               Report generated at: <span className="font-mono font-bold text-navy">{timestamp}</span>
             </p>
+            {selectedShift !== "current" && (
+              <p className="mt-1 text-[12px] text-amber-dark">Historical {selectedShift} shift data is unavailable; the report shows the current saved snapshot only.</p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -136,14 +129,18 @@ export default function Reports() {
       {/* SHIFT SUMMARY METRICS PILLARS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
-          label="Total Inflow Volume"
-          value={`${operationalState.arrival_rate * 8} patients`}
-          unit="shift total"
+          label="Current Arrival Rate"
+          value={`${operationalState.arrival_rate} /hr`}
+          unit="operator snapshot"
           tone="blue"
         />
         <MetricCard
           label="Avg Wait Time"
-          value={`${Math.round(predictions?.waiting_time?.waiting_time_minutes || 42)} min`}
+          value={
+            predictions?.waiting_time?.waiting_time_minutes != null
+              ? `${Math.round(predictions.waiting_time.waiting_time_minutes)} min`
+              : "--"
+          }
           unit="triage estimate"
           tone="amber"
         />
@@ -155,7 +152,7 @@ export default function Reports() {
         />
         <MetricCard
           label="Crowding Threat Level"
-          value={predictions?.crowding_risk?.crowding_level || "MODERATE"}
+          value={predictions?.crowding_risk?.crowding_level || "--"}
           unit="evaluated score"
           tone={predictions?.crowding_risk?.crowding_level === "HIGH" ? "amber" : "teal"}
         />
@@ -166,66 +163,66 @@ export default function Reports() {
         <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
           <div>
             <span className="text-[11.5px] font-bold tracking-wider text-navy-soft uppercase">
-              Throughput & Resource Utilization Log
+              Current Snapshot · Historical telemetry unavailable
             </span>
             <h2 className="text-xl font-bold tracking-tight text-navy">Operational Metrics Detail</h2>
           </div>
-          <StatusBadge label="Grounded Telemetry" tone="teal" />
+          <StatusBadge label="Operator snapshot" tone="navy" />
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-[13px]">
+        <div className="-mx-2 overflow-x-auto px-2">
+          <table className="min-w-[620px] w-full text-left border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-border text-navy-soft text-[11.5px] font-bold uppercase tracking-wider bg-bg">
                 <th className="py-3 px-4">Operational Category</th>
                 <th className="py-3 px-4">Observed Metric</th>
-                <th className="py-3 px-4">Target Baseline</th>
+                <th className="py-3 px-4">Historical Baseline</th>
                 <th className="py-3 px-4">Variance</th>
-                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Assessment</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               <tr className="hover:bg-bg/50 transition-colors">
                 <td className="py-3.5 px-4 font-semibold text-navy">ER Bed Occupancy</td>
                 <td className="py-3.5 px-4 font-mono font-bold text-navy">{operationalState.occupancy_percent}%</td>
-                <td className="py-3.5 px-4 font-mono text-navy-muted">75.0%</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-amber-dark">+{operationalState.occupancy_percent - 75}%</td>
-                <td className="py-3.5 px-4"><StatusBadge label="Elevated" tone="amber" /></td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4"><StatusBadge label="Snapshot only" tone="navy" /></td>
               </tr>
               <tr className="hover:bg-bg/50 transition-colors">
                 <td className="py-3.5 px-4 font-semibold text-navy">Triage Queue Volume</td>
                 <td className="py-3.5 px-4 font-mono font-bold text-navy">{operationalState.patients_waiting} Patients</td>
-                <td className="py-3.5 px-4 font-mono text-navy-muted">15 Patients</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-amber-dark">+{operationalState.patients_waiting - 15}</td>
-                <td className="py-3.5 px-4"><StatusBadge label="Queue Active" tone="amber" /></td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4"><StatusBadge label="Snapshot only" tone="navy" /></td>
               </tr>
               <tr className="hover:bg-bg/50 transition-colors">
                 <td className="py-3.5 px-4 font-semibold text-navy">Patient Arrival Velocity</td>
                 <td className="py-3.5 px-4 font-mono font-bold text-navy">{operationalState.arrival_rate} /hr</td>
-                <td className="py-3.5 px-4 font-mono text-navy-muted">20 /hr</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-teal">+{operationalState.arrival_rate - 20} /hr</td>
-                <td className="py-3.5 px-4"><StatusBadge label="Normal" tone="green" /></td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4"><StatusBadge label="Snapshot only" tone="navy" /></td>
               </tr>
               <tr className="hover:bg-bg/50 transition-colors">
                 <td className="py-3.5 px-4 font-semibold text-navy">Available Treatment Beds</td>
                 <td className="py-3.5 px-4 font-mono font-bold text-navy">{operationalState.available_beds} Beds</td>
-                <td className="py-3.5 px-4 font-mono text-navy-muted">12 Beds</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-amber-dark">-{12 - operationalState.available_beds}</td>
-                <td className="py-3.5 px-4"><StatusBadge label={operationalState.available_beds <= 4 ? "Low" : "Ready"} tone={operationalState.available_beds <= 4 ? "amber" : "green"} /></td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4"><StatusBadge label="Snapshot only" tone="navy" /></td>
               </tr>
               <tr className="hover:bg-bg/50 transition-colors">
                 <td className="py-3.5 px-4 font-semibold text-navy">Physician Staffing Ratio</td>
                 <td className="py-3.5 px-4 font-mono font-bold text-navy">{operationalState.available_doctors} MD/DO</td>
-                <td className="py-3.5 px-4 font-mono text-navy-muted">5 MD/DO</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-navy-soft">Optimal</td>
-                <td className="py-3.5 px-4"><StatusBadge label="On Shift" tone="teal" /></td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4"><StatusBadge label="Snapshot only" tone="navy" /></td>
               </tr>
               <tr className="hover:bg-bg/50 transition-colors">
                 <td className="py-3.5 px-4 font-semibold text-navy">Nurse Staffing Ratio</td>
                 <td className="py-3.5 px-4 font-mono font-bold text-navy">{operationalState.available_nurses} RN/BSN</td>
-                <td className="py-3.5 px-4 font-mono text-navy-muted">10 RN/BSN</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-navy-soft">Optimal</td>
-                <td className="py-3.5 px-4"><StatusBadge label="On Shift" tone="teal" /></td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4 font-mono text-navy-muted">Unavailable</td>
+                <td className="py-3.5 px-4"><StatusBadge label="Snapshot only" tone="navy" /></td>
               </tr>
             </tbody>
           </table>

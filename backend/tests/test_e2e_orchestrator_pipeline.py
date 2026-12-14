@@ -8,14 +8,40 @@ _CHATBOT = _ROOT / "chatbot"
 if str(_CHATBOT) not in sys.path:
     sys.path.insert(0, str(_CHATBOT))
 
+import httpx
 import pytest
+from backend.main import app as backend_app
+from backend.services.artifact_loader import artifact_loader
 from backend.schemas.hospital_state import HospitalState
 from backend.services.orchestrator_service import orchestrator_service
 from backend.services.overview_service import overview_service
 from backend.services.action_queue_service import action_queue_service
 from backend.schemas.overview import AssistantQueryRequest
 from app.chatbot.chatbot_service import chatbot_service
+from app.ml_service.backend_client import backend_client
 from app.schemas.chat_schema import ChatRequest
+
+
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def wire_chatbot_backend_transport():
+    if not artifact_loader.is_loaded:
+        artifact_loader.load_all()
+    tc = TestClient(backend_app)
+    backend_client.set_transport(
+        httpx.MockTransport(
+            lambda req: tc.request(
+                method=req.method,
+                url=str(req.url),
+                headers=dict(req.headers),
+                content=req.content,
+            )
+        )
+    )
+    yield
+    backend_client.set_transport(None)
 
 
 def test_e2e_flow_baseline_low_pressure():
@@ -84,6 +110,7 @@ def test_e2e_flow_ai_assistant_integration():
         available_beds=2.0,
         available_doctors=3.0,
         available_nurses=5.0,
+        recent_arrival_history=[24.0 + (i % 12) for i in range(168)],
     )
     query_req = AssistantQueryRequest(
         question="What's the biggest issue right now?",

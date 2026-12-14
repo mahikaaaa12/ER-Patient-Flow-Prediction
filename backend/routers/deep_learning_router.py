@@ -1,14 +1,38 @@
-import asyncio
 import logging
-from typing import Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from ..auth.dependencies import (
+    AuthenticatedPrincipal,
+    require_facility_permission,
+    require_permission,
+    verify_body_facility_access,
+)
+from ..auth.rbac import Permission
 from ..schemas.hospital_state import HospitalState
 from ..schemas.deep_learning import ArrivalForecastResponse
 from ..services.deep_learning_service import deep_learning_service
+from ..services.inference_executor import (
+    InferenceCancelledError,
+    InferenceOverloadError,
+    InferenceTimeoutError,
+    inference_executor,
+)
+from ..services.monitoring_service import monitoring_service
+from ..utils.validation import (
+    ModelOutputValidationError,
+    StructuredValidationError,
+    sanitize_error_message,
+    validate_coverage_level_param,
+    validate_forecast_mode_param,
+    validate_horizon_param,
+)
 
 logger = logging.getLogger("erflow.deep_learning_router")
 
-router = APIRouter(prefix="/api", tags=["Deep Learning (LSTM)"])
+router = APIRouter(
+    prefix="/api",
+    tags=["Deep Learning (LSTM)"],
+    dependencies=[Depends(require_facility_permission(Permission.FORECAST_VIEW, allow_internal_service=True))],
+)
 
 
 @router.post(
@@ -18,16 +42,43 @@ router = APIRouter(prefix="/api", tags=["Deep Learning (LSTM)"])
 )
 async def predict_deep_learning(
     state: HospitalState,
-    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d")
+    request: Request,
+    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d"),
+    mode: str = Query("real", description="Execution mode: 'real' or 'demo'"),
+    coverage_level: float = Query(0.90, description="Prediction interval coverage level: 0.80, 0.90, 0.95"),
+    principal: AuthenticatedPrincipal = Depends(require_permission(Permission.FORECAST_VIEW, allow_internal_service=True)),
 ):
-    """Run LSTM neural network model for multi-horizon arrival forecasts."""
+    """Run arrival forecast with calibrated split-conformal prediction intervals."""
+    verify_body_facility_access(request, principal, state.facility_id, resource_type="forecast")
     try:
-        return await asyncio.to_thread(deep_learning_service.forecast_arrivals, state, horizon=horizon)
+        valid_h = validate_horizon_param(horizon)
+        valid_m = validate_forecast_mode_param(mode)
+        valid_cov = validate_coverage_level_param(coverage_level)
+        return await inference_executor.run_async(
+            deep_learning_service.forecast_arrivals,
+            state,
+            horizon=valid_h,
+            mode=valid_m,
+            coverage_level=valid_cov,
+            operation_name="predict_deep_learning",
+            request=request,
+        )
+    except InferenceTimeoutError:
+        monitoring_service.record_inference_timeout("patient_volume_model")
+        raise
+    except (
+        InferenceOverloadError,
+        InferenceCancelledError,
+        StructuredValidationError,
+        ModelOutputValidationError,
+        HTTPException,
+    ):
+        raise
     except Exception as e:
         logger.error(f"Error in deep learning forecast: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Deep learning forecast failed: {str(e)}"
+            detail=sanitize_error_message(f"Deep learning forecast failed: {e}"),
         )
 
 
@@ -37,17 +88,42 @@ async def predict_deep_learning(
     summary="Get multi-horizon patient arrival forecast (LSTM)"
 )
 async def get_predict_deep_learning(
-    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d")
+    request: Request,
+    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d"),
+    mode: str = Query("real", description="Execution mode: 'real' or 'demo'"),
+    coverage_level: float = Query(0.90, description="Prediction interval coverage level: 0.80, 0.90, 0.95"),
 ):
     """GET endpoint for multi-horizon arrival forecast."""
     try:
+        valid_h = validate_horizon_param(horizon)
+        valid_m = validate_forecast_mode_param(mode)
+        valid_cov = validate_coverage_level_param(coverage_level)
         state = HospitalState()
-        return await asyncio.to_thread(deep_learning_service.forecast_arrivals, state, horizon=horizon)
+        return await inference_executor.run_async(
+            deep_learning_service.forecast_arrivals,
+            state,
+            horizon=valid_h,
+            mode=valid_m,
+            coverage_level=valid_cov,
+            operation_name="get_predict_deep_learning",
+            request=request,
+        )
+    except InferenceTimeoutError:
+        monitoring_service.record_inference_timeout("patient_volume_model")
+        raise
+    except (
+        InferenceOverloadError,
+        InferenceCancelledError,
+        StructuredValidationError,
+        ModelOutputValidationError,
+        HTTPException,
+    ):
+        raise
     except Exception as e:
         logger.error(f"Error in GET deep learning forecast: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Deep learning forecast failed: {str(e)}"
+            detail=sanitize_error_message(f"Deep learning forecast failed: {e}"),
         )
 
 
@@ -58,16 +134,43 @@ async def get_predict_deep_learning(
 )
 async def forecast_arrivals(
     state: HospitalState,
-    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d")
+    request: Request,
+    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d"),
+    mode: str = Query("real", description="Execution mode: 'real' or 'demo'"),
+    coverage_level: float = Query(0.90, description="Prediction interval coverage level: 0.80, 0.90, 0.95"),
+    principal: AuthenticatedPrincipal = Depends(require_permission(Permission.FORECAST_VIEW, allow_internal_service=True)),
 ):
     """Alias route for patient arrival forecasting."""
+    verify_body_facility_access(request, principal, state.facility_id, resource_type="forecast")
     try:
-        return await asyncio.to_thread(deep_learning_service.forecast_arrivals, state, horizon=horizon)
+        valid_h = validate_horizon_param(horizon)
+        valid_m = validate_forecast_mode_param(mode)
+        valid_cov = validate_coverage_level_param(coverage_level)
+        return await inference_executor.run_async(
+            deep_learning_service.forecast_arrivals,
+            state,
+            horizon=valid_h,
+            mode=valid_m,
+            coverage_level=valid_cov,
+            operation_name="forecast_arrivals",
+            request=request,
+        )
+    except InferenceTimeoutError:
+        monitoring_service.record_inference_timeout("patient_volume_model")
+        raise
+    except (
+        InferenceOverloadError,
+        InferenceCancelledError,
+        StructuredValidationError,
+        ModelOutputValidationError,
+        HTTPException,
+    ):
+        raise
     except Exception as e:
         logger.error(f"Error in forecast arrivals: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Arrival forecast failed: {str(e)}"
+            detail=sanitize_error_message(f"Arrival forecast failed: {e}"),
         )
 
 
@@ -77,15 +180,40 @@ async def forecast_arrivals(
     summary="Alias GET endpoint for arrival forecast"
 )
 async def get_forecast_arrivals(
-    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d")
+    request: Request,
+    horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d"),
+    mode: str = Query("real", description="Execution mode: 'real' or 'demo'"),
+    coverage_level: float = Query(0.90, description="Prediction interval coverage level: 0.80, 0.90, 0.95"),
 ):
     """GET alias route for patient arrival forecasting."""
     try:
+        valid_h = validate_horizon_param(horizon)
+        valid_m = validate_forecast_mode_param(mode)
+        valid_cov = validate_coverage_level_param(coverage_level)
         state = HospitalState()
-        return await asyncio.to_thread(deep_learning_service.forecast_arrivals, state, horizon=horizon)
+        return await inference_executor.run_async(
+            deep_learning_service.forecast_arrivals,
+            state,
+            horizon=valid_h,
+            mode=valid_m,
+            coverage_level=valid_cov,
+            operation_name="get_forecast_arrivals",
+            request=request,
+        )
+    except InferenceTimeoutError:
+        monitoring_service.record_inference_timeout("patient_volume_model")
+        raise
+    except (
+        InferenceOverloadError,
+        InferenceCancelledError,
+        StructuredValidationError,
+        ModelOutputValidationError,
+        HTTPException,
+    ):
+        raise
     except Exception as e:
         logger.error(f"Error in GET forecast arrivals: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Arrival forecast failed: {str(e)}"
+            detail=sanitize_error_message(f"Arrival forecast failed: {e}"),
         )

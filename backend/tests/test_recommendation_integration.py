@@ -2,7 +2,7 @@
 Integration tests for ERFlow Recommendation Engine with Centralized Prediction Workflow.
 
 Verifies:
-1. Consuming structured outputs from all 5 ML models (LSTM, XGBoost Regressor, XGBoost Classifier, KMeans, DBSCAN).
+1. Consuming structured outputs from all 5 ML models (LSTM, XGBoost Regressor, XGBoost Classifier, KMeans, Hybrid Surge Detector).
 2. Proper recording of `contributing_models` and `contributing_fields` on recommendations.
 3. Handling individual model failures independently:
    - Forecast engine failed: handled gracefully, missing values never treated as zero.
@@ -17,6 +17,7 @@ Verifies:
 import pytest
 from fastapi.testclient import TestClient
 from backend.main import app
+from backend.tests.conftest import attach_test_auth
 from backend.schemas.hospital_state import HospitalState
 from backend.schemas.overview import DashboardOverviewResponse
 from backend.schemas.deep_learning import ArrivalForecastResponse
@@ -25,6 +26,11 @@ from backend.schemas.unsupervised import FlowPatternResponse, SurgeDetectionResp
 from backend.services.orchestrator_service import orchestrator_service
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _auth_client():
+    attach_test_auth(client)
 
 
 @pytest.fixture
@@ -52,7 +58,7 @@ def mock_all_engines_overview():
             predicted_peak_rate=35.0,
             trend="Increasing",
             series=[],
-            model_name="2-Layer LSTM Neural Network",
+            model_name="Statistical Direct Ridge Forecaster",
         ),
         waiting_time=WaitingTimeResponse(
             waiting_time_minutes=55.0,
@@ -85,8 +91,9 @@ def mock_all_engines_overview():
             normal_arrival_rate="18-24",
             deviation_percent="+55%",
             detected_at="14:45",
-            description="Statistical spike in arrivals detected by DBSCAN.",
-            model_name="Unsupervised DBSCAN Anomaly Engine",
+            description="Statistical spike and cluster deviation detected by Hybrid K-Means & Statistical Surge Detector.",
+            model_name="Hybrid K-Means and Statistical Surge Detector",
+            triggered_signals=["statistical_anomaly"],
         ),
         ai_summary_text="Unified multi-model assessment indicates elevated strain across all engines.",
         engine_status={
@@ -111,11 +118,11 @@ def test_full_pipeline_all_engines_successful(base_state, mock_all_engines_overv
 
     # Verify data_sources_used includes all 5 models + telemetry + TreeSHAP
     assert "HospitalState Telemetry Feed" in res.data_sources_used
-    assert "2-Layer Keras LSTM Neural Network (Arrival Forecast)" in res.data_sources_used
+    assert "Statistical Direct Ridge Forecaster (Arrival Forecast)" in res.data_sources_used
     assert "Supervised XGBoost Regressor (Waiting Time)" in res.data_sources_used
     assert "Supervised XGBoost Classifier (Crowding Risk)" in res.data_sources_used
     assert "Unsupervised K-Means + PCA (Flow Pattern)" in res.data_sources_used
-    assert "Unsupervised DBSCAN (Surge Anomaly Detector)" in res.data_sources_used
+    assert "Hybrid K-Means and Statistical Surge Detector" in res.data_sources_used
     assert "TreeSHAP Feature Attribution Layer (xai_explainer.py)" in res.data_sources_used
 
     # Check contributing_models and contributing_fields are populated
@@ -138,8 +145,8 @@ def test_partial_model_failure_forecast_engine(base_state, mock_all_engines_over
     assert res.overall_pressure_score > 0
     assert res.degraded_mode is True
 
-    # Critical check: LSTM forecast MUST NOT be listed in data_sources_used
-    assert "2-Layer Keras LSTM Neural Network (Arrival Forecast)" not in res.data_sources_used
+    # Critical check: Forecast model MUST NOT be listed in data_sources_used when unavailable
+    assert "Statistical Direct Ridge Forecaster (Arrival Forecast)" not in res.data_sources_used
     # Other valid models must still be listed
     assert "Supervised XGBoost Regressor (Waiting Time)" in res.data_sources_used
     assert "Supervised XGBoost Classifier (Crowding Risk)" in res.data_sources_used

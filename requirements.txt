@@ -1,0 +1,9 @@
+# ERFlow Unified Production Runtime Dependencies (Backend + Chatbot)
+# For container/service isolation, Dockerfiles install service-specific files:
+#   - backend/Dockerfile -> backend/requirements.txt
+#   - chatbot/Dockerfile -> chatbot/requirements.txt
+# For tests & development, install requirements-dev.txt.
+# For ML training & Keras model export, install requirements-train.txt.
+
+-r backend/requirements.txt
+-r chatbot/requirements.txt
