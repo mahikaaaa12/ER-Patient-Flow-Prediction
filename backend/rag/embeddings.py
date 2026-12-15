@@ -15,6 +15,7 @@ Features:
 """
 
 import logging
+import threading
 from typing import List, Union, Optional
 import numpy as np
 
@@ -34,26 +35,40 @@ class EmbeddingEngine:
         self.target_dimension = rag_settings.EMBEDDING_DIMENSION
         self._model = None
         self._is_loaded = False
+        self._load_lock = threading.Lock()
 
     def load_model(self):
         """
         Lazily loads the SentenceTransformer model into memory if not already initialized.
+        Prefers local HuggingFace cache (`local_files_only=True`) to avoid network stalls
+        on startup/first-query latency, falling back to download only if uncached.
         """
         if self._is_loaded and self._model is not None:
             return self._model
 
-        logger.info(f"[EmbeddingEngine] Lazily loading SentenceTransformer model '{self.model_name}'...")
-        try:
-            from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(self.model_name)
-            self._is_loaded = True
-            logger.info(
-                f"[EmbeddingEngine] Successfully initialized '{self.model_name}'. "
-                f"Vector dimension: {self.dimension}"
-            )
-        except Exception as e:
-            logger.error(f"[EmbeddingEngine] Failed to load SentenceTransformer model '{self.model_name}': {e}")
-            raise RuntimeError(f"Embedding model initialization failed: {e}") from e
+        with self._load_lock:
+            if self._is_loaded and self._model is not None:
+                return self._model
+
+            logger.info(f"[EmbeddingEngine] Lazily loading SentenceTransformer model '{self.model_name}'...")
+            try:
+                from sentence_transformers import SentenceTransformer
+                try:
+                    self._model = SentenceTransformer(self.model_name, local_files_only=True)
+                except Exception as local_err:
+                    logger.info(
+                        f"[EmbeddingEngine] Local cache load unavailable for '{self.model_name}' ({local_err}); "
+                        "attempting standard model resolution..."
+                    )
+                    self._model = SentenceTransformer(self.model_name)
+                self._is_loaded = True
+                logger.info(
+                    f"[EmbeddingEngine] Successfully initialized '{self.model_name}'. "
+                    f"Vector dimension: {self.dimension}"
+                )
+            except Exception as e:
+                logger.error(f"[EmbeddingEngine] Failed to load SentenceTransformer model '{self.model_name}': {e}")
+                raise RuntimeError(f"Embedding model initialization failed: {e}") from e
 
         return self._model
 

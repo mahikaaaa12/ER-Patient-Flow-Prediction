@@ -1,3 +1,5 @@
+import asyncio
+import contextvars
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.chatbot.chatbot_service import chatbot_service
@@ -66,7 +68,8 @@ async def chat_endpoint(
         _check_session_ownership(request_body.session_id, principal)
 
     try:
-        response = chatbot_service.process_message(request_body)
+        ctx = contextvars.copy_context()
+        response = await asyncio.to_thread(ctx.run, chatbot_service.process_message, request_body)
         if response.session_id:
             conversation_manager.set_session_owner(response.session_id, principal.id)
         return response
@@ -193,14 +196,23 @@ async def clear_session(
 async def chat_health_check(
     _principal: ChatbotUserPrincipal = Depends(require_chatbot_permission("chatbot:access")),
 ):
+    from app.core.config import settings
+    from app.ml_service.backend_client import backend_client
+
     registered_models = model_registry.list_models()
     has_unified = model_registry.get_unified_interface() is not None
-    is_available = len(registered_models) > 0 or has_unified
+    active_mode = "MOCK" if (settings.USE_MOCK_MODE or settings.USE_MOCK_MODELS) else "REAL"
+    backend_health = backend_client.check_health() if active_mode == "REAL" else None
+    backend_available = True if active_mode == "MOCK" else bool(backend_health and backend_health.ok)
+    is_available = (len(registered_models) > 0 or has_unified) and backend_available
 
     rag_available = rag_service is not None
     return {
-        "status": "healthy",
+        "status": "healthy" if backend_available else "degraded",
         "service": "ER Patient Flow Chatbot & RAG API",
+        "mode": active_mode,
+        "chatbot_available": True,
+        "backend_available": backend_available,
         "ml_models_registered": registered_models,
         "ml_model_available": is_available,
         "rag_available": rag_available,

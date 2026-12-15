@@ -25,12 +25,12 @@ export default function Hero() {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2 lg:gap-10">
           {/* Left column */}
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-[13px] font-semibold text-blue shadow-soft">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-white/75 backdrop-blur-md px-3.5 py-1.5 text-[12.5px] font-bold text-teal shadow-soft">
               <Activity className="h-3.5 w-3.5" strokeWidth={2.25} />
               Emergency Department Operations & Clinical Command Platform
             </span>
 
-            <h1 className="mt-5 text-3xl font-bold leading-[1.15] tracking-tight text-navy sm:text-4xl lg:text-[2.75rem]">
+            <h1 className="mt-5 text-3xl font-extrabold leading-[1.12] tracking-[-0.03em] text-navy sm:text-4xl lg:text-[2.85rem]">
               Predict Patient Demand Before the ER Gets Overwhelmed.
             </h1>
 
@@ -42,14 +42,14 @@ export default function Hero() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <a
                 href="#platform"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-blue px-5 py-2.5 text-[14.5px] font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-teal px-6 py-3 text-[14.5px] font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark"
               >
                 Explore Platform
                 <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
               </a>
               <a
                 href="#how-it-works"
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-5 py-2.5 text-[14.5px] font-semibold text-navy transition-colors hover:border-border-strong hover:bg-bg"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-teal/30 bg-white/75 backdrop-blur-md px-6 py-3 text-[14.5px] font-semibold text-teal transition-colors hover:bg-white"
               >
                 <PlayCircle className="h-4 w-4" strokeWidth={2.25} />
                 See How It Works
@@ -69,7 +69,7 @@ export default function Hero() {
             <DashboardPreview />
             <Link
               to="/dashboard"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-[14px] font-semibold text-navy shadow-soft transition-colors hover:border-border-strong hover:bg-bg"
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/85 bg-white/75 backdrop-blur-md px-5 py-2.5 text-[14px] font-semibold text-navy shadow-soft transition-colors hover:bg-white"
             >
               <LayoutDashboard className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
               View Dashboard

@@ -67,22 +67,22 @@ export default function AnomalyTimeline({ data, height = 260 }) {
         </svg>
       </div>
 
-      <div className="mt-2 flex flex-wrap justify-between gap-x-2 gap-y-1 text-[10.5px] font-medium text-navy-soft sm:text-[11px]">
+      <div className="mt-3 flex flex-wrap justify-between gap-x-2 gap-y-1 text-[11px] font-semibold text-navy-soft sm:text-[11.5px]">
         {data.map((d) => (
           <span key={d.t} className="truncate">{d.t}</span>
         ))}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] font-medium text-navy-soft">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-3 rounded-full border-t border-dashed border-navy-soft" />
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-navy-muted">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+          <span className="h-0.5 w-3.5 rounded-full border-t border-dashed border-navy-soft" />
           Expected baseline
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-3 rounded-full bg-red" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+          <span className="h-1 w-3.5 rounded-full bg-red" />
           Actual arrivals
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-red/25 bg-red-tint px-2.5 py-1 text-red-dark">
           <span className="h-2 w-2 rounded-full bg-red" />
           Anomalous period
         </span>

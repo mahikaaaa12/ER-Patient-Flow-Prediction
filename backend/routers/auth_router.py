@@ -75,6 +75,7 @@ def _client_ip(request: Request) -> str:
 
 def _set_session_cookies(response: Response, bundle: IssuedSessionBundle) -> None:
     cfg = get_auth_config()
+    domain_kw = {"domain": cfg.cookie_domain} if cfg.cookie_domain else {}
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
         value=bundle.access_token,
@@ -83,6 +84,7 @@ def _set_session_cookies(response: Response, bundle: IssuedSessionBundle) -> Non
         secure=cfg.cookie_secure,
         samesite=cfg.cookie_samesite,
         path="/",
+        **domain_kw,
     )
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
@@ -92,6 +94,7 @@ def _set_session_cookies(response: Response, bundle: IssuedSessionBundle) -> Non
         secure=cfg.cookie_secure,
         samesite=cfg.cookie_samesite,
         path="/api/auth",
+        **domain_kw,
     )
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
@@ -101,14 +104,16 @@ def _set_session_cookies(response: Response, bundle: IssuedSessionBundle) -> Non
         secure=cfg.cookie_secure,
         samesite=cfg.cookie_samesite,
         path="/",
+        **domain_kw,
     )
 
 
 def _clear_session_cookies(response: Response) -> None:
     cfg = get_auth_config()
-    response.delete_cookie(key=ACCESS_COOKIE_NAME, path="/", samesite=cfg.cookie_samesite, secure=cfg.cookie_secure)
-    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/auth", samesite=cfg.cookie_samesite, secure=cfg.cookie_secure)
-    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/", samesite=cfg.cookie_samesite, secure=cfg.cookie_secure)
+    domain_kw = {"domain": cfg.cookie_domain} if cfg.cookie_domain else {}
+    response.delete_cookie(key=ACCESS_COOKIE_NAME, path="/", samesite=cfg.cookie_samesite, secure=cfg.cookie_secure, **domain_kw)
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/auth", samesite=cfg.cookie_samesite, secure=cfg.cookie_secure, **domain_kw)
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/", samesite=cfg.cookie_samesite, secure=cfg.cookie_secure, **domain_kw)
 
 
 def _bundle_to_response(bundle: IssuedSessionBundle) -> AuthSessionResponse:

@@ -15,8 +15,10 @@ import DataQualityWarning from "../components/DataQualityWarning";
 import PredictionExplanation from "../components/PredictionExplanation";
 import { assessModuleDataQuality } from "../utils/dataQuality";
 import { erflowApi } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 import { useMode } from "../../context/ModeContext";
 import { OperatingModePill } from "../components/OperatingModeIndicator";
+import { computeOperationalStateVersion } from "../../context/predictionCache";
 import { useERContext } from "../../context/ERContext";
 
 const RANGE_OPTIONS = [
@@ -39,7 +41,7 @@ const SEQUENCE_PRESETS = [
 
 function RangeControl({ value, onChange, disabled }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-md border border-border bg-surface p-1 shadow-soft">
+    <div className="inline-flex items-center gap-1 rounded-full border border-border bg-white/75 backdrop-blur-md p-1 shadow-soft">
       {RANGE_OPTIONS.map((opt) => (
         <button
           key={opt.id}
@@ -47,8 +49,8 @@ function RangeControl({ value, onChange, disabled }) {
           disabled={disabled}
           onClick={() => onChange(opt.id)}
           aria-pressed={value === opt.id}
-          className={`rounded px-2.5 py-1 text-[12px] font-semibold transition-colors ${
-            value === opt.id ? "bg-navy text-white" : "text-navy-muted hover:text-navy"
+          className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+            value === opt.id ? "bg-teal text-white shadow-xs" : "text-navy-muted hover:text-navy"
           } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
         >
           {opt.label}
@@ -246,6 +248,7 @@ function parseHospitalHistoryInput(rawText) {
 }
 
 export default function PatientForecast() {
+  const { hasPermission } = useAuth();
   const { mode, isRealMode, isDemoMode } = useMode();
   const {
     operationalState,
@@ -267,6 +270,9 @@ export default function PatientForecast() {
   const [preset, setPreset] = useState("baseline");
   const [historyInput, setHistoryInput] = useState("");
   const [historyInputError, setHistoryInputError] = useState(null);
+  const [historySaveNotice, setHistorySaveNotice] = useState(null);
+  const [savingHistory, setSavingHistory] = useState(false);
+  const [persistedCoverage, setPersistedCoverage] = useState(null);
 
   const activeMode = isRealMode ? "REAL" : "DEMO";
   const [horizonData, setHorizonData] = useState(null);
@@ -284,6 +290,9 @@ export default function PatientForecast() {
     if (horizonRetryCooldownTimerRef.current) clearTimeout(horizonRetryCooldownTimerRef.current);
   }, []);
 
+  const currentOpSig = computeOperationalStateVersion(operationalState);
+  const canIngestHistory = hasPermission("history:ingest");
+
   useEffect(() => {
     const controller = new AbortController();
     let isCancelled = false;
@@ -294,6 +303,37 @@ export default function PatientForecast() {
     setHorizonError(null);
 
     async function loadForecastForHorizon() {
+      if (isRealMode) {
+        erflowApi
+          .getArrivalHistoryCoverage(
+            operationalState?.facility_id ? { facility_id: operationalState.facility_id } : {},
+            { signal: controller.signal }
+          )
+          .then((cov) => {
+            if (!isCancelled && !controller.signal.aborted && cov) {
+              setPersistedCoverage(cov);
+            }
+          })
+          .catch(() => {
+            // Non-blocking coverage probe
+          });
+
+        // Reuse synchronized Overview 24h forecast when state signature & default coverage match cleanly
+        if (
+          horizonReloadNonce === 0 &&
+          range === "24h" &&
+          Math.abs(coverageLevel - 0.90) < 1e-6 &&
+          predictions?.forecast &&
+          predictionMeta?.mode === "REAL" &&
+          predictionMeta?.operational_state_version === currentOpSig
+        ) {
+          setHorizonData({ ...predictions.forecast, __mode: "REAL" });
+          setHorizonRefreshedAt(lastRefreshedAt || new Date().toISOString());
+          setHorizonLoading(false);
+          return;
+        }
+      }
+
       setHorizonLoading(true);
       setHorizonError(null);
       try {
@@ -350,7 +390,7 @@ export default function PatientForecast() {
       isCancelled = true;
       controller.abort();
     };
-  }, [range, coverageLevel, isRealMode, operationalState, horizonReloadNonce]);
+  }, [range, coverageLevel, isRealMode, currentOpSig, horizonReloadNonce]);
 
   function handleRetryHorizon() {
     if (
@@ -387,27 +427,58 @@ export default function PatientForecast() {
     }
   }
 
-  function handleApplyHistory() {
+  async function handleApplyHistory() {
     setHistoryInputError(null);
+    setHistorySaveNotice(null);
     const parsed = parseHospitalHistoryInput(historyInput);
     if (parsed.error) {
       setHistoryInputError(parsed.error);
       return;
     }
+
+    if (isRealMode && parsed.arrival_observations && canIngestHistory) {
+      setSavingHistory(true);
+      try {
+        const ingestRes = await erflowApi.ingestArrivalHistory({
+          observations: parsed.arrival_observations,
+          facility_id: operationalState?.facility_id || undefined,
+          allow_update: true,
+        });
+        if (ingestRes?.coverage) {
+          setPersistedCoverage(ingestRes.coverage);
+        }
+        setHistorySaveNotice(
+          `Saved ${ingestRes?.submitted_count ?? parsed.arrival_observations.length} hourly observations to database (` +
+            `${ingestRes?.coverage?.contiguous_latest_hours ?? "--"} / 168 contiguous hrs).`
+        );
+        setHorizonReloadNonce((n) => n + 1);
+        await updatePredictions(operationalState, true);
+        return;
+      } catch (err) {
+        setHistoryInputError(err?.message || "Failed to persist arrival history to database.");
+        return;
+      } finally {
+        setSavingHistory(false);
+      }
+    }
+
     const nextState = {
       ...operationalState,
       recent_arrival_history: parsed.recent_arrival_history || undefined,
       arrival_observations: parsed.arrival_observations || undefined,
     };
+    setHorizonReloadNonce((n) => n + 1);
     updatePredictions(nextState, true);
   }
 
   function handleClearHistory() {
     setHistoryInput("");
     setHistoryInputError(null);
+    setHistorySaveNotice(null);
     const nextState = { ...operationalState };
     delete nextState.recent_arrival_history;
     delete nextState.arrival_observations;
+    setHorizonReloadNonce((n) => n + 1);
     updatePredictions(nextState, true);
   }
 
@@ -415,9 +486,24 @@ export default function PatientForecast() {
     ? operationalState.arrival_observations.length
     : Array.isArray(operationalState?.recent_arrival_history)
     ? operationalState.recent_arrival_history.length
-    : 0;
+    : Number(
+        modeScopedHorizonData?.history_window?.provided_hours ??
+          persistedCoverage?.contiguous_latest_hours ??
+          0
+      );
 
   const isForecastUnavailable = isRealMode && modeScopedHorizonData && modeScopedHorizonData.is_available === false;
+  const forecastErrorCode = String(modeScopedHorizonData?.error_code || "").toUpperCase();
+  const isMissingOrInsufficientHistory =
+    isForecastUnavailable &&
+    ["MISSING_HISTORY", "INSUFFICIENT_HISTORY", "MISSING_TIMESTAMPS", "INSUFFICIENT_REAL_HISTORY"].includes(
+      forecastErrorCode
+    );
+  const unavailableBannerTitle = isMissingOrInsufficientHistory
+    ? forecastErrorCode === "MISSING_HISTORY"
+      ? "Awaiting historical arrival data"
+      : "Historical data coverage insufficient"
+    : "Forecasting service temporarily unavailable";
 
   const forecastInsights = modeScopedHorizonData && modeScopedHorizonData.is_available !== false
     ? {
@@ -540,6 +626,7 @@ export default function PatientForecast() {
           hasRunPredictions={hasRunPredictions}
           isStaleOnError={isStaleOnError}
           unavailableReason={isForecastUnavailable ? horizonData.error : null}
+          unavailableTitle={isForecastUnavailable ? unavailableBannerTitle : null}
           retryLabel="Retry Forecast"
           retryDisabled={horizonRetryCooldown || !canTriggerManualRetry({ loading: horizonLoading, inFlight: horizonRetryInFlight, consecutiveRetries: horizonConsecutiveRetries, maxConsecutiveRetries: 3 })}
           consecutiveRetries={horizonConsecutiveRetries}
@@ -591,28 +678,28 @@ export default function PatientForecast() {
       {/* 2. PRIMARY RESULT & MAIN VISUALIZATION */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* PRIMARY RESULT PANEL */}
-        <div className="rounded-md border border-border bg-surface p-5 shadow-soft flex flex-col justify-between relative">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between relative">
           {horizonLoading && (
-            <div className="absolute inset-0 bg-surface/75 backdrop-blur-[1px] z-10 flex flex-col items-center justify-center rounded-md">
-              <Loader2 className="h-6 w-6 animate-spin text-blue mb-1" />
+            <div className="absolute inset-0 bg-white/75 backdrop-blur-xs z-10 flex flex-col items-center justify-center rounded-[20px]">
+              <Loader2 className="h-6 w-6 animate-spin text-teal mb-1" />
               <span className="text-[11px] font-semibold text-navy-soft">Computing {range.toUpperCase()} Forecast...</span>
             </div>
           )}
 
           <div>
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">
-                PRIMARY FORECAST RESULT ({range.toUpperCase()})
+              <span className="text-[11px] font-bold uppercase tracking-wider text-teal">
+                Primary Forecast Result ({range.toUpperCase()})
               </span>
               <StatusBadge label={forecastInsights.trend || "Stable"} tone="amber" />
             </div>
 
             <div className="mt-4">
-              <p className="text-[12px] font-medium text-navy-muted">
+              <p className="text-[12.5px] font-semibold text-navy-muted">
                 {range === "24h" ? "Expected Peak Arrival Velocity" : "Expected Peak Daily Arrival Volume"}
               </p>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono text-3xl font-bold text-navy">
+                <span className="text-4xl font-extrabold tracking-tight text-navy tabular-nums">
                   {forecastInsights.peakRate}
                 </span>
                 <span className="text-[13px] font-semibold text-navy-soft">{rateUnitLabel}</span>
@@ -649,6 +736,7 @@ export default function PatientForecast() {
                     </label>
                     <span className="font-mono text-[11px] font-semibold text-navy-muted">
                       {providedHistoryCount} / 168 hrs
+                      {persistedCoverage ? ` · DB: ${persistedCoverage.contiguous_latest_hours ?? 0}/168` : ""}
                     </span>
                   </div>
                   <textarea
@@ -661,13 +749,17 @@ export default function PatientForecast() {
                   {historyInputError && (
                     <p className="text-[11px] text-red">{historyInputError}</p>
                   )}
+                  {historySaveNotice && (
+                    <p className="text-[11px] text-teal font-medium">{historySaveNotice}</p>
+                  )}
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      disabled={savingHistory}
                       onClick={handleApplyHistory}
-                      className="rounded bg-blue px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-blue-dark"
+                      className="rounded bg-blue px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-blue-dark disabled:opacity-50"
                     >
-                      Apply History
+                      {savingHistory ? "Saving..." : canIngestHistory ? "Save & Apply History" : "Apply History"}
                     </button>
                     {providedHistoryCount > 0 && (
                       <button
@@ -689,10 +781,10 @@ export default function PatientForecast() {
             {forecastCards.map((f, i) => {
               const iv = f.prediction_interval;
               const ivAvail = Boolean(iv && iv.is_available && iv.lower != null && iv.upper != null);
-              return (
-                <div key={i} className="rounded border border-border bg-bg p-2.5">
+                return (
+                <div key={i} className="rounded-2xl border border-border bg-white/75 p-3">
                   <span className="text-[10.5px] font-semibold text-navy-soft block">{f.label}</span>
-                  <span className="font-mono text-base font-bold text-navy mt-0.5 block">
+                  <span className="text-lg font-extrabold text-navy mt-0.5 block tabular-nums">
                     {typeof f.value === "number" ? f.value.toLocaleString() : f.value}
                     {f.unit && typeof f.value === "number" ? <span className="text-[10px] text-navy-muted ml-1">{f.unit}</span> : ""}
                     {typeof f.value !== "number" && f.unit ? <span className="text-[11px] text-navy font-semibold">{f.unit}</span> : ""}
@@ -713,7 +805,7 @@ export default function PatientForecast() {
           </div>
 
           {/* Primary Horizon Uncertainty Summary (distinct from model confidence) */}
-          <div className="mt-3 rounded border border-border bg-bg p-3 text-[11.5px]">
+          <div className="mt-3 rounded-2xl border border-border bg-white/75 p-3.5 text-[11.5px]">
             <div className="flex items-center justify-between gap-2 mb-1">
               <span className="font-bold uppercase tracking-wider text-[10.5px] text-navy-soft">
                 Prediction Uncertainty ({forecastInsights.forecastHorizonHours}h Horizon)
@@ -789,7 +881,7 @@ export default function PatientForecast() {
             />
           ) : (
             <UnavailableState
-              title="Forecasting service is currently unavailable"
+              title={unavailableBannerTitle}
               message={
                 isForecastUnavailable
                   ? horizonData.error || "Insufficient historical hospital observations (168 consecutive hours required)."

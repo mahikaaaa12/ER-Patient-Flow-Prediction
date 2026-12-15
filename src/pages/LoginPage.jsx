@@ -46,23 +46,23 @@ export default function LoginPage() {
   const displayError = localError || authError;
 
   return (
-    <div className="flex min-h-svh flex-col justify-center bg-bg px-4 py-12 sm:px-6 lg:px-8">
+    <div className="aqua-page-bg flex min-h-svh flex-col justify-center px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
         <Link to="/" className="mb-8 flex items-center justify-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue text-white shadow-soft">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal text-white shadow-soft">
             <Activity className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
           </span>
           <div className="leading-tight">
-            <span className="block text-xl font-bold tracking-tight text-navy">ERFlow</span>
+            <span className="block text-xl font-extrabold tracking-tight text-navy">ERFlow</span>
             <span className="block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-navy-soft">
               Emergency Intelligence Platform
             </span>
           </div>
         </Link>
 
-        <div className="rounded-2xl border border-border bg-surface p-7 shadow-soft sm:p-8">
+        <div className="dashboard-surface p-7 sm:p-8">
           <div className="mb-6">
-            <h1 className="text-xl font-bold tracking-tight text-navy">Sign in to ERFlow</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight text-navy">Sign in to ERFlow</h1>
             <p className="mt-1 text-sm text-navy-soft">
               Authenticated HttpOnly session access for clinical and operational telemetry.
             </p>
@@ -130,7 +130,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-blue px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-full bg-teal px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? "Signing in..." : "Sign In"}
             </button>

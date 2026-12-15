@@ -145,16 +145,28 @@ class DeepLearningService:
             data_quality=DataQualityReport(
                 status="insufficient_history"
                 if history.record_count > 0
-                or history.error_code in ("MISSING_HISTORY", "INSUFFICIENT_REAL_HISTORY")
+                or history.error_code
+                in (
+                    "MISSING_HISTORY",
+                    "INSUFFICIENT_REAL_HISTORY",
+                    "INSUFFICIENT_HISTORY",
+                    "MISSING_TIMESTAMPS",
+                )
                 else "unavailable",
                 missing_fields=["arrival_history"] if history.record_count == 0 else [],
-                unavailable_signals=["arrival_history"],
+                unavailable_signals=(
+                    ["history_database"]
+                    if history.error_code == "HISTORY_DATABASE_UNAVAILABLE"
+                    else ["arrival_history"]
+                ),
                 warnings=[
                     history.error_message
                     or "Insufficient historical observations are available for this forecast horizon."
                 ],
                 impact_explanation=(
-                    "Direct Ridge arrival forecasting requires a contiguous 168-hour arrival history window "
+                    "Historical arrival database connection failed; persisted hospital observations could not be loaded."
+                    if history.error_code == "HISTORY_DATABASE_UNAVAILABLE"
+                    else "Direct Ridge arrival forecasting requires a contiguous 168-hour arrival history window "
                     "to compute lagged temporal features; predictions cannot be generated without it in REAL mode."
                 ),
                 history_status=history.to_window_metadata(),

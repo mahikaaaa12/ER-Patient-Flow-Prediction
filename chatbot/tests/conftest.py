@@ -23,6 +23,7 @@ from backend.auth.security import create_access_token
 from backend.auth.service import auth_service
 from backend.main import app as backend_app
 from backend.services.artifact_loader import artifact_loader
+from backend.services.history_provider import history_provider
 from app.ml_service.backend_client import backend_client
 from app.ml_service.model_adapters import load_real_models
 
@@ -90,7 +91,9 @@ def initialize_real_ml_models():
     and wire the Chatbot BackendAPIClient to backend_app via synchronous ASGI test transport.
     """
     tmp_dir = Path(tempfile.mkdtemp(prefix="erflow_cb_auth_db_"))
-    auth_service.reconfigure_database(f"sqlite:///{(tmp_dir / 'cb_auth_test.db').resolve().as_posix()}")
+    db_url = f"sqlite:///{(tmp_dir / 'cb_auth_test.db').resolve().as_posix()}"
+    auth_service.reconfigure_database(db_url)
+    history_provider.reconfigure_database(db_url)
 
     if not artifact_loader.is_loaded:
         artifact_loader.load_all()
@@ -102,6 +105,11 @@ def initialize_real_ml_models():
     backend_client._explicit_token = None
     try:
         auth_service._engine.dispose()
+    except Exception:
+        pass
+    try:
+        if history_provider._engine is not None:
+            history_provider._engine.dispose()
     except Exception:
         pass
     shutil.rmtree(tmp_dir, ignore_errors=True)

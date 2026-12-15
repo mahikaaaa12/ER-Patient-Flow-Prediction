@@ -14,12 +14,12 @@ const NAV_LINKS = [
 function Logo() {
   return (
     <Link to="/" className="flex items-center gap-2.5 shrink-0">
-      <span className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-blue text-white">
+      <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-teal text-white shadow-soft">
         <Activity className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
       </span>
-      <span className="flex items-baseline gap-1">
-        <span className="text-lg font-semibold tracking-tight text-navy font-sans">ERFlow</span>
-        <span className="hidden sm:inline text-[11px] font-medium uppercase tracking-[0.14em] text-navy-soft">
+      <span className="flex items-baseline gap-1.5">
+        <span className="text-lg font-extrabold tracking-tight text-navy font-sans">ERFlow</span>
+        <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.14em] text-navy-soft">
           Emergency Intelligence Platform
         </span>
       </span>
@@ -48,7 +48,7 @@ export default function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-50 w-full border-b bg-surface/90 backdrop-blur transition-shadow ${
+      className={`sticky top-0 z-50 w-full border-b bg-white/70 backdrop-blur-xl transition-shadow ${
         scrolled ? "border-border shadow-soft" : "border-transparent"
       }`}
     >
@@ -72,14 +72,14 @@ export default function Navbar() {
           {!isAuthenticated && (
             <Link
               to="/login"
-              className="inline-flex items-center rounded-lg border border-border px-3.5 py-2 text-[14.5px] font-semibold text-navy transition-colors hover:bg-bg"
+              className="inline-flex items-center rounded-full border border-teal/30 bg-white/75 px-4 py-2 text-[14px] font-semibold text-teal transition-colors hover:bg-white"
             >
               Sign In
             </Link>
           )}
           <Link
             to={isAuthenticated ? "/dashboard" : registrationEnabled ? "/register" : "/login"}
-            className="inline-flex items-center rounded-lg bg-blue px-4 py-2.5 text-[15px] font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark"
+            className="inline-flex items-center rounded-full bg-teal px-5 py-2.5 text-[14.5px] font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark"
           >
             {isAuthenticated ? "Open Dashboard" : "Access Platform"}
           </Link>

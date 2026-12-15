@@ -357,3 +357,39 @@ test("Frontend dashboard modules enforce AbortController cancellation and REAL/D
   assert.match(aiAssistantSrc, /useMode/, "AIAssistant must isolate REAL vs DEMO requests on mode toggle");
   assert.match(aiAssistantSrc, /activeModeRef/, "AIAssistant must discard stale responses after mode switch");
 });
+
+test("Environment, Nginx reverse proxy, and chatbot health path routing are aligned", async () => {
+  const localEnv = fs.readFileSync(path.join(ROOT, ".env"), "utf8");
+  assert.match(localEnv, /VITE_API_BASE_URL=http:\/\/localhost:8000/);
+  assert.match(localEnv, /VITE_CHATBOT_API_URL=http:\/\/localhost:8001/);
+
+  const prodEnv = fs.readFileSync(path.join(ROOT, ".env.production"), "utf8");
+  assert.match(prodEnv, /VITE_API_BASE_URL=https:\/\/erflow-backend\.onrender\.com/);
+  assert.match(prodEnv, /VITE_CHATBOT_API_URL=https:\/\/erflow-chatbot\.onrender\.com/);
+
+  const nginxConf = fs.readFileSync(path.join(ROOT, "nginx.conf"), "utf8");
+  assert.match(nginxConf, /location = \/api\/chatbot\/health/);
+  assert.match(nginxConf, /proxy_set_header Cookie \$http_cookie;/);
+  assert.match(nginxConf, /proxy_pass_header Set-Cookie;/);
+  assert.match(nginxConf, /http:\/\/chatbot:8001/);
+  assert.match(nginxConf, /http:\/\/ml-backend:8000/);
+
+  resetApiClientState();
+  const origFetch = globalThis.fetch;
+  let capturedHealthUrl = null;
+  globalThis.fetch = async (url) => {
+    capturedHealthUrl = String(url);
+    return makeJsonResponse({ status: "healthy" });
+  };
+  try {
+    const res = await erflowApi.checkChatbotHealth();
+    assert.equal(res.status, "healthy");
+    assert.ok(
+      capturedHealthUrl.endsWith("/api/health") || capturedHealthUrl.endsWith("/api/chatbot/health"),
+      `Unexpected chatbot health URL: ${capturedHealthUrl}`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    resetApiClientState();
+  }
+});

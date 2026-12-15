@@ -59,13 +59,13 @@ _ROLE_PERMISSIONS = {
     }),
     "HOSPITAL_ADMIN": frozenset({
         "users:manage", "roles:assign",
-        "dashboard:view", "forecast:view", "flow_patterns:view", "simulator:use",
+        "dashboard:view", "forecast:view", "history:ingest", "flow_patterns:view", "simulator:use",
         "facilities:read", "facilities:configure",
         "predictions:read", "surge:view", "surge:acknowledge", "recommendations:review",
         "action_queue:view", "reports:view", "chatbot:access", "chatbot:use", "chatbot_session:manage",
     }),
     "ER_MANAGER": frozenset({
-        "dashboard:view", "forecast:view", "flow_patterns:view", "simulator:use",
+        "dashboard:view", "forecast:view", "history:ingest", "flow_patterns:view", "simulator:use",
         "facilities:read", "predictions:read",
         "surge:view", "surge:acknowledge", "recommendations:review",
         "monitoring:view", "action_queue:view", "action_queue:create",
@@ -79,7 +79,7 @@ _ROLE_PERMISSIONS = {
         "chatbot:access", "chatbot:use", "chatbot_session:manage",
     }),
     "NURSE": frozenset({
-        "dashboard:view", "flow_patterns:view", "facilities:read", "predictions:read",
+        "dashboard:view", "forecast:view", "flow_patterns:view", "facilities:read", "predictions:read",
         "surge:view", "surge:acknowledge", "recommendations:review",
         "action_queue:view", "action_queue:create", "action_queue:acknowledge",
         "action_queue:manage", "reports:view", "chatbot:access", "chatbot:use", "chatbot_session:manage",
@@ -138,6 +138,18 @@ def get_forwarded_user_context() -> tuple[Optional[str], Optional[str]]:
     return _current_user_token_ctx.get(), _current_user_id_ctx.get()
 
 
+def resolve_internal_service_token() -> Optional[str]:
+    """Resolve optional server-to-server internal token without exposing raw secrets."""
+    raw = (
+        os.getenv("BACKEND_INTERNAL_AUTH_TOKEN")
+        or os.getenv("INTERNAL_SERVICE_TOKEN")
+        or settings.BACKEND_INTERNAL_AUTH_TOKEN
+        or backend_client._explicit_token
+        or ""
+    ).strip()
+    return raw or None
+
+
 def _resolve_jwt_secret() -> str:
     global _EPHEMERAL_DEV_SECRET
     env_name = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or settings.APP_ENV or "development").strip().lower()
@@ -149,6 +161,10 @@ def _resolve_jwt_secret() -> str:
         or ""
     ).strip()
     if raw:
+        if len(raw) < 32 and env_name in ("production", "staging"):
+            raise ChatbotAuthConfigurationError(
+                "AUTH_JWT_SECRET must be at least 32 characters in staging/production."
+            )
         return raw
 
     if env_name in ("production", "staging"):
@@ -157,8 +173,49 @@ def _resolve_jwt_secret() -> str:
         )
 
     if _EPHEMERAL_DEV_SECRET is None:
+        logger.warning(
+            "AUTH_JWT_SECRET is unset in development mode; using an ephemeral per-process secret "
+            "(browser cookies from main backend will not verify unless AUTH_JWT_SECRET matches)."
+        )
         _EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(48)
     return _EPHEMERAL_DEV_SECRET
+
+
+def validate_startup_auth_config() -> dict:
+    """
+    Validate shared JWT and internal service authentication settings on startup.
+    Fails fast in staging/production if shared secrets are missing or too weak.
+    Returns safe boolean diagnostics (never raw token or secret material).
+    """
+    env_name = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or settings.APP_ENV or "development").strip().lower()
+    explicit_jwt = bool(
+        (
+            os.getenv("AUTH_JWT_SECRET")
+            or os.getenv("ERFLOW_AUTH_SECRET_KEY")
+            or settings.AUTH_JWT_SECRET
+            or settings.ERFLOW_AUTH_SECRET_KEY
+            or ""
+        ).strip()
+    )
+    _resolve_jwt_secret()
+    internal_tok = resolve_internal_service_token()
+
+    if env_name in ("production", "staging") and not (settings.USE_MOCK_MODE or settings.USE_MOCK_MODELS):
+        if not internal_tok:
+            raise ChatbotAuthConfigurationError(
+                "BACKEND_INTERNAL_AUTH_TOKEN must be configured for chatbot-to-backend service calls in staging/production."
+            )
+    elif not internal_tok:
+        logger.warning(
+            "BACKEND_INTERNAL_AUTH_TOKEN is unset; internal service introspection/forwarding disabled."
+        )
+
+    return {
+        "environment": env_name,
+        "jwt_configured": explicit_jwt,
+        "internal_token_configured": bool(internal_tok),
+        "strict_introspection": bool(settings.AUTH_STRICT_INTROSPECTION),
+    }
 
 
 def _extract_bearer(request: Request) -> Optional[str]:

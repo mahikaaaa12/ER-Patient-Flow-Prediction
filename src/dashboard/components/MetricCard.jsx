@@ -1,6 +1,6 @@
 const TONE_TEXT = {
   navy: "text-navy",
-  blue: "text-blue",
+  blue: "text-teal",
   teal: "text-teal",
   green: "text-green",
   amber: "text-amber-dark",
@@ -9,41 +9,41 @@ const TONE_TEXT = {
 
 const TONE_ICON_BG = {
   navy: "border border-border bg-bg text-navy-muted",
-  blue: "border border-blue/20 bg-blue-tint text-blue",
+  blue: "border border-teal/20 bg-teal-tint text-teal",
   teal: "border border-teal/20 bg-teal-tint text-teal",
   green: "border border-green/20 bg-green-tint text-green",
-  amber: "border border-amber/20 bg-amber-tint text-amber-dark",
-  red: "border border-red/20 bg-red-tint text-red",
+  amber: "border border-amber/25 bg-amber-tint text-amber-dark",
+  red: "border border-red/25 bg-red-tint text-red",
 };
 
-// Compact stat tile used for forecast/operational/factor numbers.
+// Translucent KPI / factor tile used across Overview and ML modules.
 export default function MetricCard({ label, value, unit, icon: Icon, tone = "navy", align = "center" }) {
   const isCenter = align === "center";
 
   return (
     <div
-      className={`min-w-0 rounded-xl border border-border/80 bg-surface p-3.5 sm:p-4 ${
-        isCenter ? "text-center" : "flex items-center gap-3"
+      className={`aqua-card-hover min-w-0 rounded-[18px] border border-white/85 bg-white/72 backdrop-blur-md p-4 shadow-soft sm:p-5 ${
+        isCenter ? "text-center" : "flex items-center gap-3.5"
       }`}
     >
       {Icon && !isCenter && (
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${TONE_ICON_BG[tone]}`}>
-          <Icon className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${TONE_ICON_BG[tone]}`}>
+          <Icon className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
         </span>
       )}
       <div className={isCenter ? "" : "min-w-0"}>
         {Icon && isCenter && (
           <span
-            className={`mx-auto mb-1.5 flex h-7 w-7 items-center justify-center rounded-lg ${TONE_ICON_BG[tone]}`}
+            className={`mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-xl ${TONE_ICON_BG[tone]}`}
           >
-            <Icon className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+            <Icon className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
           </span>
         )}
-        <p className={`font-mono text-2xl font-semibold tracking-tight sm:text-[1.65rem] ${TONE_TEXT[tone]}`}>
+        <p className={`text-[1.75rem] font-extrabold leading-tight tracking-tight tabular-nums sm:text-[2rem] ${TONE_TEXT[tone]}`}>
           {value}
           {unit && <span className="ml-1 text-xs font-semibold text-navy-soft sm:text-sm">{unit}</span>}
         </p>
-        <p className="mt-1 truncate text-xs font-medium text-navy-soft">{label}</p>
+        <p className="mt-1 truncate text-xs font-semibold text-navy-soft">{label}</p>
       </div>
     </div>
   );

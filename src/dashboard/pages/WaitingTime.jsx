@@ -58,6 +58,7 @@ export default function WaitingTime() {
     predictionMeta,
     operationalState,
     loading,
+    moduleRefreshing,
     error,
     lastUpdated,
     lastRefreshedAt,
@@ -66,11 +67,13 @@ export default function WaitingTime() {
     modelStatus,
     hasRunPredictions,
     isStaleOnError,
+    refreshModulePrediction,
     retryPredictions,
   } = useERContext();
 
-  const data = isRealMode ? predictions?.waiting_time || null : predictions?.waiting_time || null;
+  const data = predictions?.waiting_time || null;
   const currentOperationalState = operationalState;
+  const isModuleLoading = Boolean(loading || moduleRefreshing?.waiting_time);
   const moduleModelInfo = getModelInfo("waiting_time_model", { predictionPayload: data, predictionMeta });
   const moduleDataQuality = assessModuleDataQuality({
     moduleKey: "waiting_time",
@@ -78,6 +81,7 @@ export default function WaitingTime() {
     predictionPayload: data,
     overviewPayload: predictions,
     error,
+    loading: isModuleLoading,
     isDemoMode,
   });
   const waitVal = extractWaitTime(data);
@@ -166,7 +170,7 @@ export default function WaitingTime() {
 
       <DataQualityWarning assessment={moduleDataQuality} />
 
-      {isRealMode && loading && !data ? (
+      {isRealMode && isModuleLoading && !data ? (
         <LoadingState
           message="Fetching the latest waiting-time estimate..."
           showSkeleton
@@ -178,21 +182,21 @@ export default function WaitingTime() {
             error={error}
             serviceLabel="Waiting-time service"
             lastUpdated={lastUpdated}
-            onRetry={retryPredictions}
+            onRetry={() => refreshModulePrediction("waiting_time")}
           />
         ) : waitFallback.blocked ? (
           <UnavailableState
             title="Waiting-time service is currently unavailable"
             message="Waiting-time prediction engine is unavailable. No verified estimate could be generated."
             detail={waitFallback.reason}
-            onRetry={retryPredictions}
+            onRetry={() => refreshModulePrediction("waiting_time")}
           />
         ) : (
           <EmptyState
-            title="Waiting-time estimate not yet generated"
-            message="Supply live operational state and run predictions to view verified waiting-time projections."
-            actionLabel="Run Predictions"
-            onAction={retryPredictions}
+            title="Waiting-time estimate pending initialization"
+            message="Waiting-time evaluation is ready to run using current live operational state."
+            actionLabel="Load Waiting-Time Prediction"
+            onAction={() => refreshModulePrediction("waiting_time")}
           />
         )
       ) : null}
@@ -200,39 +204,42 @@ export default function WaitingTime() {
       {/* 2. PRIMARY RESULT & MAIN VISUALIZATION */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* PRIMARY RESULT PANEL */}
-        <div className="rounded-md border border-border bg-surface p-5 shadow-soft flex flex-col justify-between">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">
-                PRIMARY WAITING RESULT
+              <span className="text-[11px] font-bold uppercase tracking-wider text-teal">
+                Primary Waiting Result
               </span>
               <StatusBadge label={`${waitingStatus.trend} Trend`} tone={trendIsIncreasing ? "amber" : "teal"} />
             </div>
 
             <div className="mt-4">
-              <p className="text-[12px] font-medium text-navy-muted">Current Expected Waiting Time</p>
+              <p className="text-[12.5px] font-semibold text-navy-muted">Current Expected Waiting Time</p>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono text-3xl font-bold text-navy">
+                <span className="text-4xl font-extrabold tracking-tight text-navy tabular-nums">
                   {waitingStatus.isAvailable ? waitingStatus.currentAvg : "--"}
                 </span>
                 <span className="text-[13px] font-semibold text-navy-soft">minutes</span>
               </div>
               <p className="mt-2 text-[12.5px] text-navy-muted">
-                Queue population: <strong className="text-navy">{currentOperationalState.patients_waiting || 24} patients</strong>
+                Queue population:{" "}
+                <strong className="text-navy">
+                  {currentOperationalState?.patients_waiting ?? "--"} patients
+                </strong>
               </p>
             </div>
 
             <div className="mt-5 border-t border-border pt-4 grid grid-cols-2 gap-3">
-              <div className="rounded border border-border bg-bg p-3">
+              <div className="rounded-2xl border border-border bg-white/75 p-3.5">
                 <span className="text-[11px] font-semibold text-navy-soft block">1-Hour Projection</span>
-                <span className="font-mono text-lg font-bold text-navy mt-0.5 block">
+                <span className="text-xl font-extrabold text-navy mt-0.5 block tabular-nums">
                   {waitingStatus.isAvailable ? `${waitingStatus.predicted1h} min` : "--"}
                 </span>
               </div>
 
-              <div className="rounded border border-border bg-bg p-3">
+              <div className="rounded-2xl border border-border bg-white/75 p-3.5">
                 <span className="text-[11px] font-semibold text-navy-soft block">Peak Projection</span>
-                <span className="font-mono text-lg font-bold text-navy mt-0.5 block">
+                <span className="text-xl font-extrabold text-navy mt-0.5 block tabular-nums">
                   {waitingStatus.isAvailable ? `${waitingStatus.predictedPeak} min` : "--"}
                 </span>
               </div>
@@ -361,7 +368,9 @@ export default function WaitingTime() {
 
           <div>
             <span className="text-[11px] font-semibold text-navy-soft block">Inference Latency</span>
-            <span className="font-mono font-medium text-navy">18.5 ms</span>
+            <span className="font-mono font-medium text-navy">
+              {data?.latency_ms != null ? `${data.latency_ms} ms` : isDemoMode ? "Demo simulated" : "Not reported"}
+            </span>
           </div>
 
           <div>

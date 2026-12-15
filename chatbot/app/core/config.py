@@ -3,6 +3,9 @@ from typing import Dict, Optional
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_CHATBOT_DIR = Path(__file__).resolve().parents[2]
+_PROJECT_ROOT = _CHATBOT_DIR.parent
+
 
 class Settings(BaseSettings):
     # ==========================================
@@ -36,12 +39,12 @@ class Settings(BaseSettings):
         description="TCP connection timeout in seconds for backend API calls",
     )
     BACKEND_READ_TIMEOUT_SECONDS: float = Field(
-        default=15.0,
+        default=12.0,
         ge=0.5,
         description="HTTP read timeout in seconds for backend API calls",
     )
     BACKEND_MAX_RETRIES: int = Field(
-        default=2,
+        default=1,
         ge=0,
         le=5,
         description="Bounded retries on transient connection/5xx failures only (never 4xx)",
@@ -61,6 +64,14 @@ class Settings(BaseSettings):
     AUTH_STRICT_INTROSPECTION: bool = Field(
         default=False,
         description="When true, fail closed if backend introspection endpoint cannot be reached",
+    )
+    AUTH_COOKIE_DOMAIN: Optional[str] = Field(
+        default=None,
+        description="Optional shared cookie domain alignment",
+    )
+    RAG_ENABLED: bool = Field(
+        default=True,
+        description="Enable ChromaDB RAG knowledge-base retrieval integration",
     )
     PREDICTION_STALE_SECONDS: int = Field(
         default=300,
@@ -84,7 +95,7 @@ class Settings(BaseSettings):
     USE_MOCK_MODELS: bool = Field(default=False, description="Alias for USE_MOCK_MODE")
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(_PROJECT_ROOT / ".env"), str(_CHATBOT_DIR / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )

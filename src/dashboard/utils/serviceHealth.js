@@ -26,6 +26,8 @@ function mapHealthAndRuntimeToStatus({
   manifestVerified,
   healthModelStatus,
   predictionsError,
+  predictionKey = null,
+  forecastErrorCode = null,
 }) {
   if (!isRealMode) {
     return {
@@ -37,6 +39,25 @@ function mapHealthAndRuntimeToStatus({
 
   const runtime = typeof engineRuntimeStatus === "string" ? engineRuntimeStatus.trim().toLowerCase() : null;
   const modelHealth = typeof healthModelStatus === "string" ? healthModelStatus.trim().toUpperCase() : null;
+  const isMissingForecastHistory =
+    predictionKey === "forecast" &&
+    (runtime === "awaiting_history" ||
+      ["MISSING_HISTORY", "INSUFFICIENT_HISTORY", "MISSING_TIMESTAMPS", "INSUFFICIENT_REAL_HISTORY"].includes(
+        String(forecastErrorCode || "").toUpperCase()
+      ));
+
+  if (
+    isMissingForecastHistory &&
+    modelHealth === "AVAILABLE" &&
+    health?.artifacts_loaded !== false &&
+    manifestVerified !== false
+  ) {
+    return {
+      status: SERVICE_AVAILABILITY_STATUS.OPERATIONAL,
+      label: "Awaiting History",
+      tone: "teal",
+    };
+  }
 
   if (
     runtime === "unavailable" ||
@@ -164,6 +185,8 @@ export function resolvePredictionServicesSummary({
       manifestVerified: manifestVerified ?? health?.manifest_verified ?? null,
       healthModelStatus,
       predictionsError,
+      predictionKey: spec.predictionKey,
+      forecastErrorCode: overviewPayload?.forecast?.error_code || null,
     });
 
     return {
@@ -195,6 +218,8 @@ export function resolvePredictionServicesSummary({
     chatbot = { status: SERVICE_AVAILABILITY_STATUS.DEMO, label: "Demo Assistant", tone: "amber" };
   } else if (chatbotHealth?.status === "healthy") {
     chatbot = { status: SERVICE_AVAILABILITY_STATUS.OPERATIONAL, label: "Online", tone: "teal" };
+  } else if (chatbotHealth?.status === "degraded") {
+    chatbot = { status: SERVICE_AVAILABILITY_STATUS.DEGRADED, label: "Degraded (Backend/RAG)", tone: "amber" };
   } else if (chatbotError) {
     chatbot = { status: SERVICE_AVAILABILITY_STATUS.UNAVAILABLE, label: "Offline (Isolated)", tone: "muted" };
   } else {

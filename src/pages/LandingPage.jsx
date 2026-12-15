@@ -14,7 +14,7 @@ import Footer from "../components/Footer";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-bg">
+    <div className="aqua-page-bg min-h-screen">
       <Navbar />
       <main>
         <Hero />

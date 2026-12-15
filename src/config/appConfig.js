@@ -39,9 +39,22 @@ const staleAfterSeconds = Math.max(
   parsePositiveSeconds(metaEnv.VITE_PREDICTION_STALE_SECONDS, olderMaxSeconds)
 );
 
+function normalizeConfiguredBaseUrl(rawVal, fallbackUrl) {
+  const trimmed = typeof rawVal === "string" ? rawVal.trim() : "";
+  if (!trimmed) {
+    return fallbackUrl.replace(/\/+$/, "");
+  }
+  if (trimmed === "/") {
+    return "";
+  }
+  return trimmed.replace(/\/+$/, "");
+}
+
+const useSameOriginProxy = String(metaEnv.VITE_USE_SAME_ORIGIN_PROXY || "").trim().toLowerCase() === "true";
+
 export const APP_CONFIG = {
-  apiBaseUrl: (rawApiUrl || defaultApiBase).replace(/\/+$/, ""),
-  chatbotApiUrl: (rawChatbotUrl || defaultChatbotBase).replace(/\/+$/, ""),
+  apiBaseUrl: useSameOriginProxy ? "" : normalizeConfiguredBaseUrl(rawApiUrl, defaultApiBase),
+  chatbotApiUrl: useSameOriginProxy ? "" : normalizeConfiguredBaseUrl(rawChatbotUrl, defaultChatbotBase),
   defaultMode: metaEnv.VITE_ERFLOW_APP_MODE || "REAL", // "REAL" | "DEMO"
   freshnessThresholds: {
     recentMaxSeconds,

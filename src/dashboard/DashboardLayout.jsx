@@ -70,7 +70,7 @@ export default function DashboardLayout() {
   const meta = PAGE_META[location.pathname] || PAGE_META["/dashboard"];
 
   return (
-    <div className="flex min-h-svh w-full bg-bg">
+    <div className="aqua-page-bg flex min-h-svh w-full">
       <DesktopSidebar collapsed={collapsed} onToggleCollapsed={() => setCollapsed((v) => !v)} />
       <MobileSidebar open={mobileOpen} onClose={() => setMobileOpen(false)} />
 
@@ -82,8 +82,8 @@ export default function DashboardLayout() {
           onToggleDesktopSidebar={() => setCollapsed((v) => !v)}
           sidebarCollapsed={collapsed}
         />
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-          <div className="dashboard-content mx-auto w-full max-w-[1400px]">
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-7 lg:px-9 lg:py-8">
+          <div className="dashboard-content mx-auto w-full max-w-[1440px]">
             <GlobalOperatingModeBanner />
             <div className="dashboard-page">
               <Outlet />

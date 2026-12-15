@@ -1,13 +1,26 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 import os
+from pathlib import Path
+import sys
+import threading
 import uvicorn
+
+# Ensure both chatbot/ and repository root are importable regardless of launch directory
+_CHATBOT_ROOT = Path(__file__).resolve().parent
+_PROJECT_ROOT = _CHATBOT_ROOT.parent
+for _p in (str(_PROJECT_ROOT), str(_CHATBOT_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.chat_routes import router as chat_router
+from app.core.auth import validate_startup_auth_config
 from app.core.config import settings
 from app.core.error_handling import (
     build_error_payload,
@@ -28,13 +41,39 @@ setup_logging()
 logger = logging.getLogger("chatbot.main")
 
 
+def _prewarm_rag_background() -> None:
+    """Best-effort background warmup so the first RAG query avoids cold embedding latency."""
+    try:
+        from backend.rag.rag_service import rag_service as _rag
+        if _rag is not None:
+            store = getattr(getattr(_rag, "retriever", None), "store", None)
+            embedder = getattr(store, "embedder", None)
+            if embedder is not None and hasattr(embedder, "load_model"):
+                embedder.load_model()
+            logger.info("Background RAG knowledge base & embedding pre-warm completed.")
+    except Exception as exc:
+        logger.warning("Background RAG pre-warm skipped/degraded (%s): %s", type(exc).__name__, exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     mode_str = "MOCK MODE (DEVELOPMENT PIPELINE)" if (settings.USE_MOCK_MODE or settings.USE_MOCK_MODELS) else "REAL MODEL PROXY MODE"
-    logger.info("Starting %s in [%s] targeting ML backend %s...", settings.APP_NAME, mode_str, backend_client.base_url)
+    auth_diag = validate_startup_auth_config()
+    logger.info(
+        "Starting %s in [%s] targeting ML backend %s (jwt_configured=%s, internal_token_configured=%s, strict_introspection=%s)...",
+        settings.APP_NAME,
+        mode_str,
+        backend_client.base_url,
+        auth_diag["jwt_configured"],
+        auth_diag["internal_token_configured"],
+        auth_diag["strict_introspection"],
+    )
 
     if not (settings.USE_MOCK_MODE or settings.USE_MOCK_MODELS):
         load_real_models()
+
+    if settings.RAG_ENABLED:
+        threading.Thread(target=_prewarm_rag_background, name="rag-prewarm", daemon=True).start()
 
     registered = model_registry.list_models()
     logger.info("[%s] Registered backend proxy adapters: %s (Count: %d)", mode_str, registered, len(registered))
@@ -72,6 +111,7 @@ default_local_origins = [
     "http://127.0.0.1:3000",
     "http://localhost:8000",
     "http://localhost:8001",
+    "https://erflow-frontend.onrender.com",
 ]
 
 _cb_env = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or settings.APP_ENV or "development").strip().lower()
@@ -251,40 +291,102 @@ app.include_router(chat_router, prefix="/api")
 
 @app.get("/health", tags=["Health"])
 @app.get("/api/health", tags=["Health"])
+@app.get("/api/chatbot/health", tags=["Health"])
 async def global_health_check():
     """
     Chatbot microservice health endpoint.
-    Reports local proxy/RAG status and checks connectivity to the authoritative ML backend.
-    Never exposes internal service credentials or tokens.
+    Reports local proxy/RAG/auth readiness and checks connectivity to the authoritative ML backend.
+    Distinguishes degraded dependencies from process unavailability without exposing secrets.
     """
     registered = model_registry.list_models()
     has_unified = model_registry.get_unified_interface() is not None
     active_mode = "MOCK" if (settings.USE_MOCK_MODE or settings.USE_MOCK_MODELS) else "REAL"
 
-    backend_health = backend_client.check_health() if active_mode == "REAL" else None
+    backend_health = await asyncio.to_thread(backend_client.check_health) if active_mode == "REAL" else None
     backend_available = bool(backend_health and backend_health.ok)
-    backend_models = (backend_health.data or {}).get("models", {}) if backend_available else {}
+    backend_data = backend_health.data if (backend_available and isinstance(backend_health.data, dict)) else {}
+    backend_models = backend_data.get("models", {}) if backend_available else {}
+    backend_status = str(backend_data.get("status") or ("unavailable" if active_mode == "REAL" else "mock")).lower()
 
     rag_available = False
+    rag_error = None
+    if settings.RAG_ENABLED:
+        try:
+            from backend.rag.rag_service import rag_service as _rag
+            rag_available = _rag is not None
+        except Exception as err:
+            rag_available = False
+            rag_error = type(err).__name__
+
+    auth_ok = False
+    auth_diag = {"jwt_configured": False, "internal_token_configured": False}
     try:
-        from backend.rag.rag_service import rag_service as _rag
-        rag_available = _rag is not None
-    except ImportError:
-        rag_available = False
+        auth_diag = validate_startup_auth_config()
+        auth_ok = True
+    except Exception:
+        auth_ok = False
+
+    backend_auth_issue = bool(backend_health and backend_health.status_code in (401, 403))
+    ml_models_healthy = (
+        isinstance(backend_models, dict)
+        and len(backend_models) > 0
+        and any(bool(v) for v in backend_models.values())
+    ) if backend_available else False
+    if active_mode == "MOCK":
+        overall_status = "healthy" if (len(registered) > 0 or has_unified) and auth_ok else "degraded"
+    else:
+        backend_fully_ok = backend_available and backend_status == "healthy" and not backend_auth_issue
+        rag_ok = (not settings.RAG_ENABLED) or rag_available
+        overall_status = "healthy" if (backend_fully_ok and rag_ok and auth_ok) else "degraded"
 
     return {
-        "status": "healthy",
+        "status": overall_status,
         "service": settings.APP_NAME,
         "service_role": "chatbot_and_rag",
         "environment": settings.APP_ENV,
         "mode": active_mode,
         "ml_mode": active_mode,
+        "chatbot_available": True,
         "backend_url": backend_client.base_url,
         "backend_available": backend_available,
-        "ml_model_available": (len(registered) > 0 or has_unified) if active_mode == "MOCK" else backend_available,
+        "ml_model_available": (len(registered) > 0 or has_unified) if active_mode == "MOCK" else (backend_available and (ml_models_healthy or backend_status == "healthy")),
         "registered_proxy_adapters": registered,
         "rag_available": rag_available,
         "backend_models": backend_models,
+        "dependencies": {
+            "chatbot": {
+                "available": True,
+                "status": "healthy",
+            },
+            "backend": {
+                "available": backend_available,
+                "status": backend_status,
+                "status_code": backend_health.status_code if backend_health else None,
+                "error_code": backend_health.error_code if (backend_health and not backend_available) else None,
+                "auth_error": backend_auth_issue,
+            },
+            "ml_inference": {
+                "available": bool(backend_available and (ml_models_healthy or backend_status == "healthy")) if active_mode == "REAL" else True,
+                "status": "healthy" if (backend_available and backend_status == "healthy") else ("degraded" if backend_available else "unavailable"),
+                "models": backend_models,
+            },
+            "ai_provider": {
+                "available": True,
+                "provider": "erflow_grounded_synthesizer",
+                "status": "healthy",
+            },
+            "rag": {
+                "enabled": bool(settings.RAG_ENABLED),
+                "available": rag_available,
+                "error_type": rag_error,
+            },
+            "auth": {
+                "valid": auth_ok,
+                "jwt_configured": bool(auth_diag.get("jwt_configured")),
+                "internal_token_configured": bool(auth_diag.get("internal_token_configured")),
+                "strict_introspection": bool(settings.AUTH_STRICT_INTROSPECTION),
+            },
+        },
     }
 
 

@@ -4,23 +4,26 @@ import {
   AlertTriangle,
   BookOpen,
   Bot,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Cpu,
   Info,
   Loader2,
   MessageSquare,
-  Percent,
+  RefreshCw,
   Send,
   ShieldAlert,
   Sparkles,
   TrendingUp,
   User,
   Users,
+  Percent,
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import PageCard from "../components/PageCard";
 import ModelBadge from "../components/ModelBadge";
+import StatusBadge from "../components/StatusBadge";
 import OperationalReport from "../components/OperationalReport";
 import { LoadingState, ErrorState } from "../components/OperationalStates";
 import { sanitizeUiErrorMessage, canTriggerManualRetry } from "../utils/uiStates";
@@ -28,16 +31,17 @@ import { erflowApi } from "../../services/api";
 import { isAbortError } from "../../services/apiError";
 import { AI_MODEL_CONTEXT } from "../mockData";
 import { useERContext } from "../../context/ERContext";
+import { useModelMetadata } from "../../context/ModelMetadataContext";
 import { useMode } from "../../context/ModeContext";
 import { OperatingModePill } from "../components/OperatingModeIndicator";
 
 const SUGGESTED_QUESTIONS = [
-  "What's the biggest issue right now?",
-  "Why is workload high?",
-  "What's the current waiting-time risk?",
-  "Will crowding increase?",
+  "Generate a complete report on the current emergency department situation.",
+  "What is the biggest operational problem right now?",
+  "Generate a patient arrival forecast for the next 24 hours.",
+  "Analyze the current waiting-time situation.",
+  "Is there any possibility of a patient surge?",
   "What are the ESI level 1 triage guidelines?",
-  "What should staff monitor next?",
 ];
 
 const TOPIC_CATEGORIES = [
@@ -117,6 +121,7 @@ function IntroState({ onAsk }) {
 export default function AIAssistant() {
   const { mode, isRealMode } = useMode();
   const { operationalState, predictions } = useERContext();
+  const { health, healthError, chatbotHealth, chatbotError, refreshModelRegistry } = useModelMetadata();
   // Isolate conversation messages and session IDs strictly by operating mode (REAL vs DEMO)
   const [messagesByMode, setMessagesByMode] = useState({ REAL: [], DEMO: [] });
   const [sessionByMode, setSessionByMode] = useState({ REAL: null, DEMO: null });
@@ -226,40 +231,25 @@ export default function AIAssistant() {
         return;
       }
       console.warn("Chatbot API connection error:", err.message);
-      const errorIntent =
-        err?.isAuthError
-          ? "UNAUTHORIZED"
-          : err?.isPermissionError
-            ? "FORBIDDEN"
-            : err?.isRateLimitError
-              ? "RATE_LIMIT_EXCEEDED"
-              : err?.isTimeout
-                ? "GATEWAY_TIMEOUT"
-                : err?.isValidationError
-                  ? "VALIDATION_ERROR"
-                  : "SERVICE_UNAVAILABLE";
-      const errorMsg = {
-        id: `err-${Date.now()}`,
-        role: "assistant",
-        text: sanitizeUiErrorMessage(
-          err,
-          "The ERFlow assistant is temporarily unavailable. Please try again."
-        ),
-        intent: errorIntent,
-        confidence: 0,
-        data: null,
-        mode: dispatchedModeKey,
-        timestamp: new Date().toISOString(),
-        isError: true,
-      };
-      setMessagesByMode((prev) => ({
-        ...prev,
-        [dispatchedModeKey]: [...(prev[dispatchedModeKey] || []), errorMsg],
-      }));
+      const safeMessage = sanitizeUiErrorMessage(
+        err,
+        "The ERFlow assistant is temporarily unavailable. Please try again."
+      );
       setLastErrorByMode((prev) => ({
         ...prev,
         [dispatchedModeKey]: {
-          error: err,
+          error: {
+            ...(typeof err === "object" && err !== null ? err : {}),
+            message: safeMessage,
+            isAuthError: Boolean(err?.isAuthError),
+            isPermissionError: Boolean(err?.isPermissionError),
+            isRateLimitError: Boolean(err?.isRateLimitError),
+            isTimeout: Boolean(err?.isTimeout),
+            isValidationError: Boolean(err?.isValidationError),
+            status: err?.status,
+            code: err?.code,
+            requestId: err?.requestId,
+          },
           prompt: trimmed,
           retries: options.isRetry ? (options.prevRetries || 0) + 1 : 0,
         },
@@ -285,7 +275,53 @@ export default function AIAssistant() {
         action={<ModelBadge model="RAG + Intent Router" />}
       />
 
-      <div className="-mt-3 flex justify-end"><OperatingModePill mode={mode} responseMode={mode} showPathway={false} /></div>
+      <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+          <StatusBadge
+            label={
+              !isRealMode
+                ? "Assistant: Demo Mode"
+                : chatbotError || !chatbotHealth
+                ? "Chatbot Service: Offline"
+                : "Chatbot Service: Online"
+            }
+            tone={!isRealMode ? "amber" : chatbotError || !chatbotHealth ? "red" : "green"}
+          />
+          {isRealMode && (
+            <StatusBadge
+              label={
+                healthError || chatbotHealth?.backend_available === false
+                  ? "ML Backend: Unreachable"
+                  : String(health?.status || "").toLowerCase() === "healthy" || chatbotHealth?.backend_available
+                  ? "ML Backend: Connected"
+                  : "ML Backend: Checking"
+              }
+              tone={
+                healthError || chatbotHealth?.backend_available === false
+                  ? "red"
+                  : String(health?.status || "").toLowerCase() === "healthy" || chatbotHealth?.backend_available
+                  ? "teal"
+                  : "blue"
+              }
+            />
+          )}
+          {isRealMode && chatbotHealth && (
+            <StatusBadge
+              label={chatbotHealth.rag_available ? "RAG KB: Active" : "RAG KB: Degraded"}
+              tone={chatbotHealth.rag_available ? "teal" : "amber"}
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => refreshModelRegistry()}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold text-navy-muted hover:bg-white"
+            title="Re-check Chatbot & ML Backend Health"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" /> Refresh Health
+          </button>
+        </div>
+        <OperatingModePill mode={mode} responseMode={mode} showPathway={false} />
+      </div>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* Main Chat & Report Panel */}
         <PageCard
@@ -318,7 +354,15 @@ export default function AIAssistant() {
                 {!loading && lastChatError && (
                   <ErrorState
                     error={lastChatError.error}
-                    title="Operations Assistant Unavailable"
+                    title={
+                      lastChatError.error?.isAuthError
+                        ? "Session Authentication Required"
+                        : lastChatError.error?.isPermissionError
+                          ? "Access Restricted"
+                          : lastChatError.error?.isTimeout
+                            ? "Operations Assistant Timed Out"
+                            : "Operations Assistant Unavailable"
+                    }
                     onRetry={() => {
                       if (
                         !canTriggerManualRetry({
@@ -398,7 +442,9 @@ export default function AIAssistant() {
                   <Percent className="h-3.5 w-3.5" />
                 </div>
                 <p className="text-[10.5px] font-semibold uppercase tracking-wider text-navy-soft">Occupancy</p>
-                <p className="mt-0.5 text-[15px] font-bold text-navy">{operationalState?.occupancy_percent ?? 78}%</p>
+                <p className="mt-0.5 text-[15px] font-bold text-navy">
+                  {operationalState?.occupancy_percent != null ? `${operationalState.occupancy_percent}%` : "--"}
+                </p>
               </div>
 
               <div className="rounded-md border border-border bg-bg p-3 text-center">
@@ -406,7 +452,9 @@ export default function AIAssistant() {
                   <Users className="h-3.5 w-3.5" />
                 </div>
                 <p className="text-[10.5px] font-semibold uppercase tracking-wider text-navy-soft">Waiting</p>
-                <p className="mt-0.5 text-[15px] font-bold text-navy">{operationalState?.patients_waiting ?? 24} pts</p>
+                <p className="mt-0.5 text-[15px] font-bold text-navy">
+                  {operationalState?.patients_waiting != null ? `${operationalState.patients_waiting} pts` : "--"}
+                </p>
               </div>
 
               <div className="rounded-md border border-border bg-bg p-3 text-center">
@@ -414,7 +462,9 @@ export default function AIAssistant() {
                   <ShieldAlert className="h-3.5 w-3.5" />
                 </div>
                 <p className="text-[10.5px] font-semibold uppercase tracking-wider text-navy-soft">Crowding</p>
-                <p className="mt-0.5 text-[13px] font-bold text-red truncate">{predictions?.crowding_risk?.crowding_level || "HIGH"}</p>
+                <p className="mt-0.5 text-[13px] font-bold text-red truncate">
+                  {predictions?.crowding_risk?.crowding_level || "--"}
+                </p>
               </div>
             </div>
           </PageCard>

@@ -81,7 +81,40 @@ class InputValidator:
         Returns a ValidationResult object.
         """
         context = context or {}
-        features = dict(context.get("features", {}))
+        nested_features = context.get("features") if isinstance(context.get("features"), dict) else {}
+        features: Dict[str, Any] = {}
+        # Accept top-level live HospitalState keys sent from React (ERContext.operationalState)
+        # while allowing nested context["features"] to take precedence when explicitly supplied.
+        operational_keys = (
+            "hour_of_day",
+            "day_of_week",
+            "is_weekend",
+            "month",
+            "season",
+            "time_period",
+            "arrival_rate",
+            "available_beds",
+            "available_doctors",
+            "available_nurses",
+            "patients_waiting",
+            "severity_level",
+            "occupancy_percent",
+            "total_beds",
+            "waiting_time_minutes",
+            "recent_arrival_history",
+            "arrival_observations",
+            "observation_timestamp",
+            "forecast_mode",
+            "facility_id",
+            "mode",
+            "triage_level",
+        )
+        for k in operational_keys:
+            if k in context and context[k] is not None:
+                features[k] = context[k]
+        for k, v in nested_features.items():
+            if v is not None:
+                features[k] = v
         errors: List[str] = []
 
         # 1. TEMPORAL & RANGE BOUNDARY VALIDATION
@@ -181,10 +214,16 @@ class InputValidator:
         if "month" not in validated_features:
             validated_features["month"] = now.month
 
+        hist_count = context.get("historical_patient_count")
+        if hist_count is None and validated_features.get("patients_waiting") is not None:
+            hist_count = validated_features.get("patients_waiting")
+        if hist_count is None and validated_features.get("arrival_rate") is not None:
+            hist_count = validated_features.get("arrival_rate")
+
         validated_input_data = PredictionInputData(
             timestamp=now,
             day_of_week=str(validated_features["day_of_week"]),
-            historical_patient_count=context.get("historical_patient_count") or validated_features.get("patients_waiting") or 24,
+            historical_patient_count=int(round(float(hist_count))) if hist_count is not None else None,
             triage_level=str(triage_raw) if triage_raw else "Standard",
             time_window=context.get("time_window") or "next_4_hours",
             features=validated_features,

@@ -25,6 +25,7 @@ from app.chatbot.response_generator import response_generator
 from app.chatbot.safety_guard import safety_guard
 from app.chatbot.query_router import query_router, QueryCategory
 from app.core.error_handling import get_request_id
+from app.ml_service.backend_client import is_timestamp_stale
 from app.ml_service.prediction_service import prediction_service
 from app.schemas.chat_schema import ChatRequest, ChatResponse
 from app.schemas.prediction_schema import Intent, PredictionRequest
@@ -88,10 +89,11 @@ class ChatbotService:
                 request_id=get_request_id(),
             )
 
-        # 3. Detect user intent
+        # 3. Detect user intent & extract operational entities
         detection_result = self.intent_det.detect_intent(clean_text)
         intent_str = detection_result.get("intent", Intent.UNKNOWN.value)
         confidence = float(detection_result.get("confidence", 0.0))
+        entities = detection_result.get("entities") or {}
 
         try:
             intent_enum = Intent(intent_str)
@@ -100,6 +102,13 @@ class ChatbotService:
 
         # 4. Check active session context for follow-up condition refinement & REAL/DEMO isolation
         req_context = dict(request.context or {})
+        if entities.get("time_window") and "time_window" not in req_context:
+            req_context["time_window"] = entities["time_window"]
+        if entities.get("triage_level") and "triage_level" not in req_context:
+            req_context["triage_level"] = entities["triage_level"]
+        if entities.get("report_requested"):
+            req_context["report_requested"] = True
+
         raw_mode = req_context.get("mode") or (req_context.get("features") or {}).get("mode") or "REAL"
         active_mode = "DEMO" if str(raw_mode).strip().lower() == "demo" else "REAL"
         correlation_id = str(req_context.get("_request_id") or get_request_id() or f"chat-{uuid.uuid4().hex[:10]}")
@@ -114,6 +123,84 @@ class ChatbotService:
             is_why_followup = any(kw in lower_msg for kw in ["why", "factor", "cause", "reason", "explain"])
             is_later_followup = any(kw in lower_msg for kw in ["later", "peak", "future", "forecast", "ahead"])
             is_condition_followup = any(kw in lower_msg for kw in ["evening", "morning", "afternoon", "tonight", "night", "tomorrow", "today", "what about"])
+            is_report_followup = any(
+                kw in lower_msg
+                for kw in [
+                    "identified",
+                    "that issue",
+                    "that risk",
+                    "this risk",
+                    "this issue",
+                    "reduce that",
+                    "mitigate that",
+                    "previous report",
+                    "limitations",
+                    "data gaps",
+                ]
+            )
+            wants_refresh = any(kw in lower_msg for kw in ["right now", "refresh", "latest", "re-run", "update"])
+
+            prev_payload = active_context.get("previous_payload") if isinstance(active_context.get("previous_payload"), dict) else None
+            prev_report = prev_payload.get("report") if prev_payload and isinstance(prev_payload.get("report"), dict) else None
+            context_is_fresh = not is_timestamp_stale(active_context.get("last_updated"))
+
+            if is_report_followup and not wants_refresh and prev_report and context_is_fresh:
+                self.conv_mgr.add_message(
+                    session_id=session_id,
+                    sender="user",
+                    text=clean_text,
+                    intent=intent_enum.value,
+                )
+                findings = prev_report.get("findings") or []
+                recs = prev_report.get("recommendations") or []
+                lims = prev_report.get("limitations") or []
+                risks = prev_report.get("risk_indicators") or []
+
+                if "limitation" in lower_msg or "missing" in lower_msg or "gap" in lower_msg:
+                    followup_lines = ["**Identified Data Limitations (From Active Session Report)**:"]
+                    followup_lines.extend([f"- {l}" for l in lims] if lims else ["- No missing signals or engine limitations were flagged in the previous report."])
+                    followup_text = "\n".join(followup_lines)
+                elif any(kw in lower_msg for kw in ["reduce", "mitigate", "recommend", "action", "solve", "address"]):
+                    top_issue_str = findings[0] if findings else (risks[0].get("detail") if risks else prev_report.get("executive_summary", ""))
+                    followup_lines = [
+                        "**Targeted Risk-Reduction Recommendations (Based on Previous Assessment)**:",
+                        f"- **Addressed Finding**: {top_issue_str}",
+                    ]
+                    if recs:
+                        for r in recs[:3]:
+                            followup_lines.append(f"- **[{r.get('priority', 'High')}] {r.get('title')}**: {r.get('description') or r.get('recommended_action', '')}")
+                    else:
+                        followup_lines.append("- Review current staffing and patient distribution across triage and acute care bays based on the reported crowding/wait metrics.")
+                    followup_text = "\n".join(followup_lines)
+                else:
+                    followup_lines = ["**Primary Issue Identified (From Active Session Report)**:"]
+                    if findings:
+                        followup_lines.extend([f"- {f}" for f in findings[:2]])
+                    elif risks:
+                        followup_lines.extend([f"- **{r.get('pillar')} ({r.get('level')})**: {r.get('detail')}" for r in risks[:2]])
+                    else:
+                        followup_lines.append(f"- {prev_report.get('executive_summary', 'Operational strain summarized in prior report.')}")
+                    if recs:
+                        followup_lines.append(f"- **Top Recommended Step**: {recs[0].get('title')} — {recs[0].get('description', '')}")
+                    followup_text = "\n".join(followup_lines)
+
+                self.conv_mgr.add_message(session_id, sender="bot", text=followup_text, intent=last_intent_str)
+                followup_payload = {
+                    **prev_payload,
+                    "source_type": prev_payload.get("source_type", "backend_prediction"),
+                    "from_session_context": True,
+                    "operating_mode": active_mode,
+                    "report": prev_report,
+                }
+                return ChatResponse(
+                    response=followup_text,
+                    intent=last_intent_str,
+                    data=followup_payload,
+                    confidence=0.92,
+                    session_id=session_id,
+                    mode=active_mode,
+                    request_id=correlation_id,
+                )
 
             if (intent_enum == Intent.UNKNOWN or confidence < 0.85) and (is_why_followup or is_later_followup or is_condition_followup):
                 try:
@@ -189,6 +276,11 @@ class ChatbotService:
                 data_payload = dict(prediction_result.payload) if isinstance(prediction_result.payload, dict) else prediction_result.payload
                 if isinstance(data_payload, dict):
                     data_payload.setdefault("operating_mode", active_mode)
+                    data_payload["report"] = self.resp_gen.build_structured_report(
+                        intent=intent_enum,
+                        prediction_result=prediction_result,
+                        context=request.context,
+                    )
                 self.conv_mgr.update_prediction_context(
                     session_id=session_id,
                     intent=intent_enum.value,
@@ -197,6 +289,18 @@ class ChatbotService:
                     time_window=(request.context or {}).get("time_window"),
                     mode=active_mode,
                 )
+
+            elif not prediction_result.is_available:
+                meta = prediction_result.metadata or {}
+                if meta.get("is_permission_error") or meta.get("is_auth_error") or meta.get("status_code") in (401, 403):
+                    data_payload = {
+                        "source_type": meta.get("source_type") or ("permission_denied" if meta.get("status_code") == 403 else "unauthorized"),
+                        "error_code": meta.get("error_code"),
+                        "status_code": meta.get("status_code"),
+                        "permission_denied": bool(meta.get("is_permission_error") or meta.get("status_code") == 403),
+                        "auth_required": bool(meta.get("is_auth_error") or meta.get("status_code") == 401),
+                        "service_unavailable": False,
+                    }
 
             reply_text = self.resp_gen.generate_response(
                 intent=intent_enum,

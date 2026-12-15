@@ -23,9 +23,9 @@ export default function BarList({ items, defaultMax }) {
                 {item.valueLabel ?? item.value}
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-bg border border-border">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E2F3F3] border border-border">
               <div
-                className={`h-full rounded-full ${TONE_BAR[item.tone] || TONE_BAR.blue}`}
+                className={`h-full rounded-full transition-all duration-300 ${TONE_BAR[item.tone] || TONE_BAR.teal}`}
                 style={{ width: `${pct}%` }}
               />
             </div>

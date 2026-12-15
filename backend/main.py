@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import logging
+import os
+from pathlib import Path
+import sys
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,6 +44,7 @@ from .routers import (
     orchestrator_router,
     auth_router,
     facility_router,
+    history_router,
 )
 
 # Configure structured logging with request correlation ID filter
@@ -55,9 +59,29 @@ for _handler in logging.getLogger().handlers:
 logger = logging.getLogger("erflow.backend")
 
 
+def _load_local_env_defaults() -> None:
+    """Load root or backend .env into os.environ (setdefault only) outside pytest runs."""
+    if "pytest" in sys.modules or os.getenv("PYTEST_CURRENT_TEST"):
+        return
+    root_dir = Path(__file__).resolve().parent.parent
+    for env_path in (root_dir / ".env", root_dir / "backend" / ".env"):
+        if not env_path.is_file():
+            continue
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and not os.getenv(key):
+                os.environ[key] = val
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Validate security config, initialize bounded inference executors, and load ML artifacts on startup."""
+    _load_local_env_defaults()
     logger.info("Initializing ERFlow ML Inference Backend...")
     get_auth_config()
     try:
@@ -160,6 +184,7 @@ async def correlation_id_middleware(request: Request, call_next):
 # Include Auth, Facility RBAC, and authoritative ML API Routers (zero dependency on chatbot microservice)
 app.include_router(auth_router)
 app.include_router(facility_router)
+app.include_router(history_router)
 app.include_router(supervised_router)
 app.include_router(unsupervised_router)
 app.include_router(deep_learning_router)

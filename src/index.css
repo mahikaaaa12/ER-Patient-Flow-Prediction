@@ -1,39 +1,68 @@
 @import "tailwindcss";
 
+:root {
+  --background: #E0F0F0;
+  --background-secondary: #D0F0F0;
+  --surface: #F8FCFC;
+  --surface-glass: rgba(255, 255, 255, 0.72);
+  --surface-hover: #EAF7F7;
+
+  --primary: #008890;
+  --primary-hover: #00777F;
+  --primary-dark: #003C50;
+
+  --accent: #A0E0E0;
+  --accent-light: #C0E8E8;
+
+  --text-primary: #101820;
+  --text-secondary: #607780;
+  --text-muted: #82969C;
+
+  --border: rgba(0, 100, 110, 0.12);
+  --shadow: 0 8px 30px rgba(0, 90, 105, 0.07);
+
+  --success: #3D9B83;
+  --warning: #E6AA48;
+  --danger: #DC7777;
+  --critical: #C94747;
+  --info: #48AFC0;
+}
+
 @theme {
-  /* Neutrals - High contrast clinical operations palette */
-  --color-bg: #F6F8FB;
-  --color-surface: #FFFFFF;
-  --color-navy: #14243A;
-  --color-navy-muted: #3D5067;
-  --color-navy-soft: #64748B;
-  --color-border: #E3E8EF;
-  --color-border-strong: #CBD4E0;
+  /* Neutrals - Icy aqua & clinical navy-black hierarchy */
+  --color-bg: #EAF7F7;
+  --color-surface: #F8FCFC;
+  --color-navy: #101820;
+  --color-navy-muted: #455B64;
+  --color-navy-soft: #607780;
+  --color-border: rgba(0, 100, 110, 0.12);
+  --color-border-strong: rgba(0, 100, 110, 0.24);
 
-  /* Accents - Restrained clinical blue */
-  --color-blue: #1D4ED8;
-  --color-blue-dark: #1E40AF;
-  --color-blue-tint: #EFF6FF;
+  /* Primary interactive tokens - Clinical Teal */
+  --color-blue: #008890;
+  --color-blue-dark: #00777F;
+  --color-blue-tint: #E2F5F5;
 
-  /* Operational Semantics */
-  --color-teal: #0F766E;
-  --color-teal-tint: #F0FDFA;
-  --color-green: #15803D;
-  --color-green-tint: #F0FDF4;
-  --color-amber: #B45309;
-  --color-amber-dark: #92400E;
-  --color-amber-tint: #FFFBEB;
-  --color-red: #B91C1C;
-  --color-red-dark: #991B1B;
-  --color-red-tint: #FEF2F2;
-  --color-purple: #6B21A8;
-  --color-purple-tint: #FAF5FF;
+  /* Operational Semantics (strictly preserved for risk clarity) */
+  --color-teal: #008890;
+  --color-teal-dark: #003C50;
+  --color-teal-tint: #DCF4F4;
+  --color-green: #2B7D67;
+  --color-green-tint: #E9F7F3;
+  --color-amber: #E6AA48;
+  --color-amber-dark: #94600C;
+  --color-amber-tint: #FEF7E8;
+  --color-red: #C94747;
+  --color-red-dark: #A13232;
+  --color-red-tint: #FDF0F0;
+  --color-purple: #5C4B8A;
+  --color-purple-tint: #F3F0FA;
 
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-sans: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Manrope", "IBM Plex Mono", ui-sans-serif, system-ui, sans-serif;
 
-  --shadow-soft: 0 1px 2px 0 rgba(15, 23, 42, 0.035);
-  --shadow-lift: 0 8px 20px -10px rgba(15, 23, 42, 0.14);
+  --shadow-soft: 0 8px 30px rgba(0, 90, 105, 0.07);
+  --shadow-lift: 0 14px 36px rgba(0, 75, 90, 0.12);
 }
 
 * {
@@ -46,38 +75,74 @@ html {
 
 body {
   margin: 0;
-  background: var(--color-bg);
-  color: var(--color-navy);
+  background: linear-gradient(135deg, #E0F0F0 0%, #D0F0F0 55%, #EDF9F9 100%);
+  background-attachment: fixed;
+  color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
 }
 
+.aqua-page-bg {
+  background: linear-gradient(135deg, #E0F0F0 0%, #D0F0F0 55%, #EDF9F9 100%);
+}
+
+.aqua-glass {
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.aqua-glass:hover {
+  box-shadow: 0 12px 34px rgba(0, 90, 105, 0.1);
+}
+
+.aqua-card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.aqua-card-hover:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 34px rgba(0, 90, 105, 0.11);
+}
+
 .dashboard-page {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.35rem;
   min-width: 0;
 }
 
 .dashboard-page > .flex.flex-col.gap-6 {
-  gap: 1.25rem;
+  gap: 1.35rem;
 }
 
 .dashboard-surface {
-  border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-soft);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dashboard-surface:hover {
+  box-shadow: 0 12px 34px rgba(0, 90, 105, 0.095);
 }
 
 .dashboard-section-title {
-  color: var(--color-navy);
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 #root {
@@ -86,14 +151,33 @@ body {
 }
 
 ::selection {
-  background: var(--color-blue-tint);
-  color: var(--color-blue-dark);
+  background: #C0E8E8;
+  color: #003C50;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-blue);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+
+/* Custom subtle scrollbars for Aqua clinical theme */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(208, 240, 240, 0.45);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 136, 144, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 136, 144, 0.48);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -112,8 +196,8 @@ body {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--color-border-strong) 15%,
-    var(--color-border-strong) 85%,
+    rgba(0, 136, 144, 0.35) 15%,
+    rgba(0, 136, 144, 0.35) 85%,
     transparent 100%
   );
 }

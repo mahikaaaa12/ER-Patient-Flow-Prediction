@@ -77,6 +77,7 @@ class AuthConfig:
     registration_enabled: bool
     cookie_secure: bool
     cookie_samesite: str
+    cookie_domain: Optional[str]
     login_rate_limit_max_attempts: int
     login_rate_limit_window_seconds: int
     environment: str
@@ -99,6 +100,7 @@ def get_auth_config() -> AuthConfig:
         registration_enabled=_env_bool("AUTH_REGISTRATION_ENABLED", not is_prod_like),
         cookie_secure=cookie_secure,
         cookie_samesite=samesite,
+        cookie_domain=(os.getenv("AUTH_COOKIE_DOMAIN") or "").strip() or None,
         login_rate_limit_max_attempts=_env_int("AUTH_LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5, minimum=1),
         login_rate_limit_window_seconds=_env_int("AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS", 60, minimum=1),
         environment=env,

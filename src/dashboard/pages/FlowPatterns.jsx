@@ -68,6 +68,7 @@ export default function FlowPatterns() {
     predictionMeta,
     operationalState,
     loading,
+    moduleRefreshing,
     error,
     lastUpdated,
     lastRefreshedAt,
@@ -76,10 +77,12 @@ export default function FlowPatterns() {
     modelStatus,
     hasRunPredictions,
     isStaleOnError,
+    refreshModulePrediction,
     retryPredictions,
   } = useERContext();
 
-  const data = isRealMode ? predictions?.flow_pattern || null : predictions?.flow_pattern || null;
+  const data = predictions?.flow_pattern || null;
+  const isModuleLoading = Boolean(loading || moduleRefreshing?.flow_pattern);
   const moduleModelInfo = getModelInfo("flow_pattern_model", { predictionPayload: data, predictionMeta });
   const moduleDataQuality = assessModuleDataQuality({
     moduleKey: "flow_pattern",
@@ -87,6 +90,7 @@ export default function FlowPatterns() {
     predictionPayload: data,
     overviewPayload: predictions,
     error,
+    loading: isModuleLoading,
     isDemoMode,
   });
   const rawDist = isRealMode ? data?.centroid_distance : MOCK_CURRENT?.centroidDistance;
@@ -147,6 +151,24 @@ export default function FlowPatterns() {
     ? data?.model_name || null
     : data?.model_name || MOCK_MODEL;
 
+  const centroidDistEntries =
+    isRealMode && data?.nearest_centroid_distances && typeof data.nearest_centroid_distances === "object"
+      ? Object.entries(data.nearest_centroid_distances)
+          .filter(([, dist]) => Number.isFinite(Number(dist)))
+          .map(([label, dist]) => {
+            const d = Number(dist);
+            const closenessPct = Math.max(0, Math.min(100, Math.round((1 / (1 + Math.max(0, d))) * 100)));
+            const isMatched = String(label).toLowerCase() === String(data?.pattern_name || "").toLowerCase();
+            return {
+              label,
+              value: closenessPct,
+              max: 100,
+              tone: isMatched ? "teal" : closenessPct >= 50 ? "amber" : "blue",
+              valueLabel: `d = ${d.toFixed(2)}`,
+            };
+          })
+      : [];
+
   return (
     <div className="flex flex-col gap-6">
       {/* 1. PAGE HEADER */}
@@ -195,7 +217,7 @@ export default function FlowPatterns() {
 
       <DataQualityWarning assessment={moduleDataQuality} />
 
-      {isRealMode && loading && !data ? (
+      {isRealMode && isModuleLoading && !data ? (
         <LoadingState
           message="Fetching the latest operational flow pattern classification..."
           showSkeleton
@@ -207,21 +229,21 @@ export default function FlowPatterns() {
             error={error}
             serviceLabel="Flow pattern service"
             lastUpdated={lastUpdated}
-            onRetry={retryPredictions}
+            onRetry={() => refreshModulePrediction("flow_pattern")}
           />
         ) : flowFallback.blocked ? (
           <UnavailableState
             title="Flow pattern service is currently unavailable"
             message="Flow pattern clustering service is unavailable. No pattern assignment could be computed."
             detail={flowFallback.reason}
-            onRetry={retryPredictions}
+            onRetry={() => refreshModulePrediction("flow_pattern")}
           />
         ) : (
           <EmptyState
-            title="No flow pattern classification yet"
+            title="Flow pattern classification pending initialization"
             message="Run live department predictions to evaluate historical demand pattern proximity."
-            actionLabel="Run Predictions"
-            onAction={retryPredictions}
+            actionLabel="Load Flow Pattern Prediction"
+            onAction={() => refreshModulePrediction("flow_pattern")}
           />
         )
       ) : null}
@@ -229,18 +251,18 @@ export default function FlowPatterns() {
       {/* 2. PRIMARY RESULT & MAIN VISUALIZATION */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* PRIMARY RESULT PANEL */}
-        <div className="rounded-md border border-border bg-surface p-5 shadow-soft flex flex-col justify-between">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">
-                PRIMARY PATTERN RESULT
+              <span className="text-[11px] font-bold uppercase tracking-wider text-teal">
+                Primary Pattern Result
               </span>
-              <StatusBadge label={`Cluster #${currentPattern.clusterId}`} tone="blue" />
+              <StatusBadge label={`Cluster #${currentPattern.clusterId}`} tone="teal" />
             </div>
 
             <div className="mt-4">
-              <p className="text-[12px] font-medium text-navy-muted">Matched Operational Demand Pattern</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-navy">
+              <p className="text-[12.5px] font-semibold text-navy-muted">Matched Operational Demand Pattern</p>
+              <p className="mt-1 text-2xl font-extrabold tracking-tight text-navy">
                 {currentPattern.name}
               </p>
               <p className="mt-2 text-[12.5px] text-navy-muted">
@@ -254,20 +276,28 @@ export default function FlowPatterns() {
               </p>
             </div>
 
-            {/* Pattern Distribution Breakdown */}
+            {/* Pattern Distribution / Centroid Closeness Breakdown */}
             <div className="mt-5 border-t border-border pt-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft block mb-2">
-                Historical Regime Frequency
+                {isDemoMode ? "Historical Regime Frequency (Demo)" : "Cluster Centroid Closeness"}
               </span>
-              <BarList
-                items={MOCK_DIST.map((p) => ({
-                  label: p.label,
-                  value: p.value,
-                  max: 100,
-                  tone: p.tone,
-                  valueLabel: `${p.value}%`,
-                }))}
-              />
+              {isDemoMode ? (
+                <BarList
+                  items={MOCK_DIST.map((p) => ({
+                    label: p.label,
+                    value: p.value,
+                    max: 100,
+                    tone: p.tone,
+                    valueLabel: `${p.value}%`,
+                  }))}
+                />
+              ) : centroidDistEntries.length > 0 ? (
+                <BarList items={centroidDistEntries} />
+              ) : (
+                <p className="text-[12px] text-navy-muted">
+                  Real-time centroid distance metrics unavailable for this snapshot.
+                </p>
+              )}
             </div>
           </div>
 
@@ -286,53 +316,53 @@ export default function FlowPatterns() {
         >
           <ClusterScatter
             clusters={MOCK_CLUSTERS}
-            points={MOCK_POINTS}
+            points={isDemoMode ? MOCK_POINTS : []}
             currentPoint={currentPoint}
           />
         </ChartCard>
       </div>
 
       {/* 3. SUPPORTING FACTORS */}
-      <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
+      <div className="dashboard-surface p-5 sm:p-6">
         <div className="border-b border-border pb-3 mb-4">
-          <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy">
+          <h3 className="text-[16px] font-bold text-navy">
             Supporting Operational Factors
           </h3>
-          <p className="text-[12px] text-navy-muted">
+          <p className="text-[12.5px] text-navy-soft">
             Current operational metrics evaluated against K-Means cluster centroids
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 text-[13px]">
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Arrival Rate</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState?.arrival_rate ?? "--"} pts/hr</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState?.arrival_rate ?? "--"} pts/hr</span>
             <span className="text-[11px] text-navy-muted block font-semibold">Observed hourly inflow</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Bed Occupancy</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState?.occupancy_percent ?? "--"}%</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState?.occupancy_percent ?? "--"}%</span>
             <span className="text-[11px] text-navy-muted block font-semibold">Capacity strain measure</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Patients Waiting</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState?.patients_waiting ?? "--"} pts</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState?.patients_waiting ?? "--"} pts</span>
             <span className="text-[11px] text-navy-muted block font-semibold">Observed queue depth</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Pattern Proximity</span>
-            <span className="font-mono font-bold text-navy text-base">
+            <span className="font-extrabold text-navy text-lg tabular-nums">
               {currentPattern.centroidDistance !== "--" ? `${currentPattern.centroidDistance} SD` : "--"}
             </span>
             <span className="text-[11px] text-teal block font-semibold">{proximityLabel}</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Pattern Distinction Margin</span>
-            <span className="font-mono font-semibold text-navy text-base">
+            <span className="font-extrabold text-navy text-lg tabular-nums">
               {currentPattern.margin !== "--" ? `${currentPattern.margin} SD` : "--"}
             </span>
             <span className="text-[11px] text-navy-muted block font-semibold">Gap to alternate pattern</span>
@@ -351,7 +381,7 @@ export default function FlowPatterns() {
       />
 
       {/* 5. MODEL INFORMATION */}
-      <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
+      <div className="dashboard-surface p-5 sm:p-6">
         <div className="border-b border-border pb-3 mb-3 flex items-center justify-between">
           <div>
             <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy">

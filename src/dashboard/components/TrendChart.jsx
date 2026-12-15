@@ -5,8 +5,8 @@
 export default function TrendChart({
   data,
   height = 220,
-  color = "var(--color-blue)",
-  forecastColor = "var(--color-teal)",
+  color = "#008890",
+  forecastColor = "#48AFC0",
   showLegend = true,
   valueSuffix = "",
   tickEvery,
@@ -89,8 +89,8 @@ export default function TrendChart({
         >
           <defs>
             <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity="0.16" />
-              <stop offset="100%" stopColor={color} stopOpacity="0" />
+              <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#A0E0E0" stopOpacity="0.02" />
             </linearGradient>
           </defs>
 
@@ -101,15 +101,16 @@ export default function TrendChart({
               x2={width}
               y1={chartHeight * g}
               y2={chartHeight * g}
-              stroke="var(--color-border)"
-              strokeWidth="0.4"
+              stroke="rgba(0, 100, 110, 0.14)"
+              strokeWidth="0.5"
+              strokeDasharray="2 2"
               vectorEffect="non-scaling-stroke"
             />
           ))}
 
           <path d={areaPath} fill="url(#trendFill)" />
           {intervalBandPath && (
-            <path d={intervalBandPath} fill={forecastColor} fillOpacity="0.18" />
+            <path d={intervalBandPath} fill="#A0E0E0" fillOpacity="0.32" />
           )}
           <path
             d={observedPath}
@@ -134,28 +135,28 @@ export default function TrendChart({
         </svg>
       </div>
 
-      <div className="mt-2 flex flex-wrap justify-between gap-x-2 gap-y-1 text-[10.5px] font-medium text-navy-soft sm:text-[11px]">
+      <div className="mt-3 flex flex-wrap justify-between gap-x-2 gap-y-1 text-[11px] font-semibold text-navy-soft sm:text-[11.5px]">
         {tickIndices.map((i) => (
           <span key={i} className="truncate">{data[i].t}</span>
         ))}
       </div>
 
       {showLegend && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-navy-soft">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-3 rounded-full" style={{ background: color }} />
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-navy-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+            <span className="h-1 w-3.5 rounded-full" style={{ background: color }} />
             {hasForecast ? historicalLabel : "Value"}
             {valueSuffix}
           </span>
           {hasForecast && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded-full" style={{ background: forecastColor }} />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+              <span className="h-1 w-3.5 rounded-full" style={{ background: forecastColor }} />
               Forecast
             </span>
           )}
           {hasIntervalBand && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-3 rounded-sm" style={{ background: forecastColor, opacity: 0.25 }} />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+              <span className="h-2.5 w-3 rounded-sm" style={{ background: "#A0E0E0", opacity: 0.65 }} />
               {intervalLabel}
             </span>
           )}

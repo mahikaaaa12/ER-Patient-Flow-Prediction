@@ -36,6 +36,7 @@ class Permission(str, Enum):
     MONITORING_VIEW = "monitoring:view"
     DASHBOARD_VIEW = "dashboard:view"
     FORECAST_VIEW = "forecast:view"
+    HISTORY_INGEST = "history:ingest"
     PREDICTIONS_READ = "predictions:read"
     FLOW_PATTERNS_VIEW = "flow_patterns:view"
     SIMULATOR_USE = "simulator:use"
@@ -125,6 +126,7 @@ ROLE_PERMISSIONS: Dict[Role, FrozenSet[Permission]] = {
         Permission.ROLES_ASSIGN,
         Permission.DASHBOARD_VIEW,
         Permission.FORECAST_VIEW,
+        Permission.HISTORY_INGEST,
         Permission.FLOW_PATTERNS_VIEW,
         Permission.SIMULATOR_USE,
         Permission.FACILITIES_READ,
@@ -142,6 +144,7 @@ ROLE_PERMISSIONS: Dict[Role, FrozenSet[Permission]] = {
     Role.ER_MANAGER: frozenset({
         Permission.DASHBOARD_VIEW,
         Permission.FORECAST_VIEW,
+        Permission.HISTORY_INGEST,
         Permission.FLOW_PATTERNS_VIEW,
         Permission.SIMULATOR_USE,
         Permission.FACILITIES_READ,
@@ -176,6 +179,7 @@ ROLE_PERMISSIONS: Dict[Role, FrozenSet[Permission]] = {
     }),
     Role.NURSE: frozenset({
         Permission.DASHBOARD_VIEW,
+        Permission.FORECAST_VIEW,
         Permission.FLOW_PATTERNS_VIEW,
         Permission.FACILITIES_READ,
         Permission.PREDICTIONS_READ,

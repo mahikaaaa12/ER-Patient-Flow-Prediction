@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { erflowApi } from "../services/api";
+import { validateHospitalOperationalInput } from "../services/apiError";
 import { useAuth } from "./AuthContext";
 import { useMode } from "./ModeContext";
 import {
@@ -27,9 +28,17 @@ const IDLE_MODEL_STATUS = {
 function computeModelStatusFromResults(res, mode) {
   if (!res) return { ...IDLE_MODEL_STATUS };
   const statusMode = mode === "REAL" ? "success" : "demo";
+  const fcErr = String(res.forecast?.error_code || "").toUpperCase();
+  const isMissingHistory =
+    res.forecast?.is_available === false &&
+    ["MISSING_HISTORY", "INSUFFICIENT_HISTORY", "MISSING_TIMESTAMPS", "INSUFFICIENT_REAL_HISTORY"].includes(fcErr);
   const forecastValid = res.forecast && res.forecast.is_available !== false && !res.forecast.error;
   return {
-    forecast: forecastValid ? (res.engine_status?.forecast || statusMode) : (res.engine_status?.forecast || "unavailable"),
+    forecast: forecastValid
+      ? (res.engine_status?.forecast || statusMode)
+      : isMissingHistory
+      ? "awaiting_history"
+      : (res.engine_status?.forecast || "unavailable"),
     waiting_time: res.waiting_time && !res.waiting_time.error ? (res.engine_status?.waiting_time || statusMode) : "failed",
     crowding_risk: res.crowding_risk && !res.crowding_risk.error ? (res.engine_status?.crowding_risk || statusMode) : "failed",
     flow_pattern: res.flow_pattern && !res.flow_pattern.error ? (res.engine_status?.flow_pattern || statusMode) : "failed",
@@ -63,13 +72,17 @@ const ERContext = createContext({
   setOperationalState: () => {},
   predictions: null,
   predictionMeta: null,
+  hasRunPredictions: false,
+  initializationStatus: "pending",
   loading: false,
+  moduleRefreshing: {},
   error: null,
   lastUpdated: null,
   isStaleOnError: false,
   consecutiveRetries: 0,
   modelStatus: { ...IDLE_MODEL_STATUS },
   updatePredictions: async () => {},
+  refreshModulePrediction: async () => {},
   retryPredictions: async () => {},
   resetToBaseline: () => {},
 });
@@ -511,6 +524,8 @@ function generateDemoPredictions(state, horizon = "24h") {
         }
       : null;
 
+  const [moduleRefreshing, setModuleRefreshing] = useState({});
+  const moduleRefreshAbortRef = useRef({});
   const lastPredictionSignatureRef = useRef(
     activeEnvelope ? `${activeEnvelope.operational_state_version}|${activeEnvelope.mode}` : ""
   );
@@ -531,6 +546,8 @@ function generateDemoPredictions(state, horizon = "24h") {
         abortControllerRef.current.abort();
         abortControllerRef.current = null;
       }
+      Object.values(moduleRefreshAbortRef.current).forEach((c) => c.abort());
+      moduleRefreshAbortRef.current = {};
       isUpdatingPredictionsRef.current = false;
     };
   }, []);
@@ -546,11 +563,23 @@ function generateDemoPredictions(state, horizon = "24h") {
     if (targetMode === "REAL" && !isAuthenticated) {
       return null;
     }
-    // Defaults and legacy localStorage values are not verified live telemetry.
-    // REAL-mode dashboard inference requires an explicit operator confirmation.
-    if (targetMode === "REAL" && !operationalStateConfirmedRef.current) {
+
+    const inputValidation = validateHospitalOperationalInput(stateToUse);
+    if (!inputValidation.valid) {
+      const invalidFields = Object.keys(inputValidation.errors || {}).join(", ");
+      const valErr = new Error(
+        invalidFields
+          ? `Prediction failed due to invalid input (${invalidFields}).`
+          : "Prediction failed due to invalid input."
+      );
+      valErr.isValidationError = true;
+      valErr.status = 422;
+      valErr.category = "validation";
+      setError(valErr);
+      setModelStatus({ ...IDLE_MODEL_STATUS });
       return null;
     }
+    const isOperatorConfirmed = Boolean(operationalStateConfirmedRef.current);
     const currentSig = getPredictionSignature(stateToUse, targetMode);
 
     // Deduplicate: skip if identical input + mode already predicted without errors unless forced
@@ -639,7 +668,9 @@ function generateDemoPredictions(state, horizon = "24h") {
           modelVersion: res?.forecast?.model_version || (targetMode === "REAL" ? "2.0.0" : "demo-1.0.0"),
           dataVersion:
             res?.forecast?.forecast_source ||
-            (targetMode === "REAL" ? "HOSPITAL_STATE_TELEMETRY" : "DEMO_CONFIGURED_HISTORY"),
+            (targetMode === "REAL"
+              ? (isOperatorConfirmed ? "OPERATOR_CONFIRMED_TELEMETRY" : "HOSPITAL_STATE_TELEMETRY")
+              : "DEMO_CONFIGURED_HISTORY"),
           generatedAt: modelGenIso,
           retrievedAt: retrievedIso,
         });
@@ -711,6 +742,125 @@ function generateDemoPredictions(state, horizon = "24h") {
     return null;
   }
 
+  async function refreshModulePrediction(moduleKey, options = {}) {
+    const validModules = ["forecast", "waiting_time", "crowding_risk", "flow_pattern", "surge_detection"];
+    if (!validModules.includes(moduleKey)) {
+      return null;
+    }
+
+    const stateToUse = options?.customState || operationalState;
+    const targetMode = normalizeMode(options?.modeOverride || activeModeRef.current);
+    if (targetMode === "REAL" && !isAuthenticated) {
+      return null;
+    }
+
+    const inputValidation = validateHospitalOperationalInput(stateToUse);
+    if (!inputValidation.valid) {
+      return null;
+    }
+
+    if (moduleRefreshAbortRef.current[moduleKey]) {
+      moduleRefreshAbortRef.current[moduleKey].abort();
+    }
+    const controller = new AbortController();
+    moduleRefreshAbortRef.current[moduleKey] = controller;
+
+    setModuleRefreshing((prev) => ({ ...prev, [moduleKey]: true }));
+    setModelStatus((prev) => ({ ...prev, [moduleKey]: "updating" }));
+
+    try {
+      let moduleResult = null;
+      if (targetMode === "DEMO") {
+        const demoAll = generateDemoPredictions(stateToUse, options?.horizon || "24h");
+        moduleResult = demoAll?.[moduleKey] || null;
+      } else if (moduleKey === "waiting_time") {
+        moduleResult = await erflowApi.getWaitingTime(stateToUse, { signal: controller.signal });
+      } else if (moduleKey === "crowding_risk") {
+        moduleResult = await erflowApi.getCrowdingRisk(stateToUse, { signal: controller.signal });
+      } else if (moduleKey === "flow_pattern") {
+        moduleResult = await erflowApi.getFlowPatterns(stateToUse, { signal: controller.signal });
+      } else if (moduleKey === "surge_detection") {
+        moduleResult = await erflowApi.getSurgeDetection(stateToUse, { signal: controller.signal });
+      } else if (moduleKey === "forecast") {
+        moduleResult = await erflowApi.getPatientForecast(
+          stateToUse,
+          options?.horizon || "24h",
+          "real",
+          { signal: controller.signal, coverageLevel: options?.coverageLevel }
+        );
+      }
+
+      if (controller.signal.aborted || !isMountedRef.current || targetMode !== activeModeRef.current) {
+        return null;
+      }
+
+      if (moduleResult) {
+        const isModuleMissingHistory =
+          moduleKey === "forecast" &&
+          (moduleResult.is_available === false ||
+            ["MISSING_HISTORY", "INSUFFICIENT_HISTORY", "EMPTY_HISTORY"].includes(moduleResult.error_code));
+        const nextModuleEngineStatus = isModuleMissingHistory
+          ? "unavailable"
+          : String(moduleResult.model_name || "").includes("(Fallback)")
+          ? "fallback"
+          : "success";
+
+        const retrievedIso = new Date().toISOString();
+        setActiveEnvelope((prevEnvelope) => {
+          const baseResults =
+            prevEnvelope && prevEnvelope.mode === targetMode && prevEnvelope.results
+              ? { ...prevEnvelope.results }
+              : { engine_status: {} };
+          const nextEngineStatus = {
+            ...(baseResults.engine_status || {}),
+            [moduleKey]: nextModuleEngineStatus,
+          };
+          const nextResults = {
+            ...baseResults,
+            [moduleKey]: moduleResult,
+            engine_status: nextEngineStatus,
+            degraded_mode: Object.values(nextEngineStatus).some((s) => s !== "success"),
+          };
+          const nextEnvelope = buildPredictionEnvelope({
+            mode: targetMode,
+            results: nextResults,
+            operationalState: stateToUse,
+            requestId: `${targetMode.toLowerCase()}-mod-${moduleKey}-${Date.now()}`,
+            modelVersion: moduleResult.model_version || prevEnvelope?.model_version || "2.0.0",
+            dataVersion: prevEnvelope?.data_version || "HOSPITAL_STATE_TELEMETRY",
+            generatedAt: moduleResult.generated_at ?? prevEnvelope?.model_generated_at ?? null,
+            retrievedAt: retrievedIso,
+          });
+          if (typeof sessionStorage !== "undefined") {
+            writePredictionCache(sessionStorage, nextEnvelope);
+          }
+          setModelStatus(computeModelStatusFromResults(nextResults, targetMode));
+          return nextEnvelope;
+        });
+        setLastRefreshedAt(retrievedIso);
+        setIsCachedResponse(false);
+        setCachedDisplayedAt(null);
+        return moduleResult;
+      }
+    } catch (err) {
+      if (err?.isAborted || err?.name === "AbortError" || controller.signal.aborted) {
+        return null;
+      }
+      if (isMountedRef.current && targetMode === activeModeRef.current) {
+        setModelStatus((prev) => ({ ...prev, [moduleKey]: "error" }));
+      }
+      throw err;
+    } finally {
+      if (moduleRefreshAbortRef.current[moduleKey] === controller) {
+        delete moduleRefreshAbortRef.current[moduleKey];
+      }
+      if (isMountedRef.current) {
+        setModuleRefreshing((prev) => ({ ...prev, [moduleKey]: false }));
+      }
+    }
+    return null;
+  }
+
   async function retryPredictions() {
     if (!canTriggerManualRetry({ loading, consecutiveRetries })) {
       return null;
@@ -749,7 +899,7 @@ function generateDemoPredictions(state, horizon = "24h") {
       return;
     }
     if (activeMode === "REAL") {
-      if (operationalStateConfirmedRef.current) updatePredictions(operationalState, false, "REAL");
+      updatePredictions(operationalState, false, "REAL");
     }
   }, [isAuthenticated, authStatus]);
 
@@ -762,7 +912,7 @@ function generateDemoPredictions(state, horizon = "24h") {
       if (activeMode === "REAL" && !isAuthenticated) {
         return;
       }
-      if ((!activeEnvelope || activeEnvelope.mode !== activeMode) && (activeMode !== "REAL" || operationalStateConfirmedRef.current)) {
+      if (!activeEnvelope || activeEnvelope.mode !== activeMode) {
         updatePredictions(operationalState, false, activeMode);
       }
       return;
@@ -774,6 +924,9 @@ function generateDemoPredictions(state, horizon = "24h") {
         abortControllerRef.current.abort();
         abortControllerRef.current = null;
       }
+      Object.values(moduleRefreshAbortRef.current).forEach((c) => c.abort());
+      moduleRefreshAbortRef.current = {};
+      setModuleRefreshing({});
       // 2. Immediately invalidate in-memory predictions and clear incompatible cache
       isUpdatingPredictionsRef.current = false;
       lastPredictionSignatureRef.current = "";
@@ -790,7 +943,7 @@ function generateDemoPredictions(state, horizon = "24h") {
         clearPredictionCache(sessionStorage, previousMode);
       }
       // 3. Force fresh prediction fetch in the new active mode (if permitted by auth state)
-      if (activeMode === "DEMO" || (isAuthenticated && operationalStateConfirmedRef.current)) {
+      if (activeMode === "DEMO" || isAuthenticated) {
         updatePredictions(operationalState, true, activeMode);
       }
     }
@@ -828,6 +981,28 @@ function generateDemoPredictions(state, horizon = "24h") {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
+  const inputValidationCheck = validateHospitalOperationalInput(operationalState);
+  const initializationStatus = useMemo(() => {
+    if (activeMode === "REAL" && authStatus !== "loading" && !isAuthenticated) {
+      return "unauthenticated";
+    }
+    if (!inputValidationCheck.valid) {
+      return "awaiting_inputs";
+    }
+    if (loading && !predictions) {
+      return "loading";
+    }
+    if (error && !predictions) {
+      return "error";
+    }
+    if (!predictions) {
+      return "pending";
+    }
+    const engineStatuses = predictions.engine_status ? Object.values(predictions.engine_status) : [];
+    const hasEngineIssue = Boolean(predictions.degraded_mode) || engineStatuses.some((s) => s !== "success");
+    return hasEngineIssue ? "partial" : "ready";
+  }, [activeMode, authStatus, isAuthenticated, inputValidationCheck.valid, loading, predictions, error]);
+
   const value = useMemo(() => ({
     operationalState,
     setOperationalState,
@@ -836,7 +1011,9 @@ function generateDemoPredictions(state, horizon = "24h") {
     predictions,
     predictionMeta,
     hasRunPredictions,
+    initializationStatus,
     loading,
+    moduleRefreshing,
     error,
     isStaleOnError,
     consecutiveRetries,
@@ -846,6 +1023,7 @@ function generateDemoPredictions(state, horizon = "24h") {
     cachedDisplayedAt,
     modelStatus,
     updatePredictions,
+    refreshModulePrediction,
     retryPredictions,
     resetToBaseline,
     defaultOperationalState: DEFAULT_OPERATIONAL_STATE,
@@ -855,7 +1033,9 @@ function generateDemoPredictions(state, horizon = "24h") {
     predictions,
     predictionMeta,
     hasRunPredictions,
+    initializationStatus,
     loading,
+    moduleRefreshing,
     error,
     isStaleOnError,
     consecutiveRetries,

@@ -24,6 +24,7 @@ os.environ.setdefault("BACKEND_INTERNAL_AUTH_TOKEN", secrets.token_urlsafe(32))
 from backend.auth.rbac import DEFAULT_FACILITY_ID
 from backend.auth.security import create_access_token
 from backend.auth.service import auth_service
+from backend.services.history_provider import history_provider
 
 
 def make_authenticated_headers(
@@ -88,9 +89,15 @@ def isolated_auth_database():
     tmp_dir = Path(tempfile.mkdtemp(prefix="erflow_test_auth_db_"))
     db_url = f"sqlite:///{(tmp_dir / 'auth_test.db').resolve().as_posix()}"
     auth_service.reconfigure_database(db_url)
+    history_provider.reconfigure_database(db_url)
     yield db_url
     try:
         auth_service._engine.dispose()
+    except Exception:
+        pass
+    try:
+        if history_provider._engine is not None:
+            history_provider._engine.dispose()
     except Exception:
         pass
     shutil.rmtree(tmp_dir, ignore_errors=True)

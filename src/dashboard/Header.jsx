@@ -26,7 +26,7 @@ function NotificationsMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Notifications"
         aria-expanded={open}
-        className="relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-border text-navy-muted transition-colors hover:bg-bg"
+        className="relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-border bg-white/75 text-navy-muted transition-colors hover:bg-white hover:text-navy"
       >
         <Bell className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
         {unreadCount > 0 && (
@@ -143,8 +143,8 @@ function UserProfileMenu({ user, facilities, permissions, onLogout }) {
         className="flex items-center gap-1.5 rounded-md bg-bg px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs transition-colors hover:bg-surface border border-transparent hover:border-border"
       >
         <UserCheck className="h-3.5 w-3.5 text-blue shrink-0" aria-hidden="true" />
-        <span className="max-w-[95px] sm:max-w-[130px] truncate font-semibold text-navy">{user.full_name}</span>
-        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${roleMeta.badgeClass}`}>
+        <span className="max-w-[78px] sm:max-w-[120px] xl:max-w-[160px] truncate font-semibold text-navy">{user.full_name}</span>
+        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${roleMeta.badgeClass}`}>
           {roleMeta.label}
         </span>
         <ChevronDown className="hidden sm:block h-3 w-3 text-navy-soft" aria-hidden="true" />
@@ -240,16 +240,16 @@ export default function Header({ title, mobileMenuOpen = false, onOpenMobileSide
   const { user, facilities, permissions, activeFacilityId, setActiveFacilityId, logout } = useAuth();
 
   return (
-    <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 py-2.5 backdrop-blur-sm sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-3">
-      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+    <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-white/70 px-3 py-3 backdrop-blur-xl sm:gap-3 sm:px-6 sm:py-3.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={onOpenMobileSidebar}
           aria-label="Open menu"
           aria-expanded={mobileMenuOpen}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border text-navy-muted hover:bg-bg lg:hidden"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-white/75 text-navy-muted hover:bg-white lg:hidden"
         >
-          <Menu className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          <Menu className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
         </button>
 
         {sidebarCollapsed && (
@@ -257,30 +257,30 @@ export default function Header({ title, mobileMenuOpen = false, onOpenMobileSide
             type="button"
             onClick={onToggleDesktopSidebar}
             aria-label="Expand sidebar"
-            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border text-navy-muted hover:bg-bg lg:flex"
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-white/75 text-navy-muted hover:bg-white lg:flex"
           >
-            <PanelLeftOpen className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
           </button>
         )}
 
         <div className="min-w-0">
-          <h1 className="truncate text-[15px] font-bold tracking-tight text-navy sm:text-[18px]">
+          <h1 className="truncate text-[16px] font-bold tracking-tight text-navy sm:text-[18px]">
             {title}
           </h1>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+      <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:flex-nowrap sm:gap-2.5">
         <SystemStatus />
         <NotificationsMenu />
         {facilities.length > 0 && (
-          <div className="hidden items-center gap-1.5 rounded-md border border-border bg-bg px-2 py-1.5 text-xs sm:flex">
+          <div className="hidden items-center gap-1.5 rounded-xl border border-border bg-white/75 px-2.5 py-1.5 text-xs sm:flex">
             <Building2 className="h-3.5 w-3.5 text-navy-soft" aria-hidden="true" />
             <select
               aria-label="Active facility"
               value={activeFacilityId || ""}
               onChange={(e) => setActiveFacilityId(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-navy focus:outline-none max-w-[140px] lg:max-w-none"
+              className="bg-transparent text-xs font-semibold text-navy focus:outline-none max-w-[130px] xl:max-w-[180px]"
             >
               {facilities.map((fac) => (
                 <option key={fac.id} value={fac.id}>

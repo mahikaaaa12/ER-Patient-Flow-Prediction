@@ -398,7 +398,21 @@ export default function ScenarioSimulator() {
 
   const partialSimulationEngines = scenarioData?.engine_status
     ? Object.entries(scenarioData.engine_status)
-        .filter(([, s]) => isEngineFallbackOrFailed(s))
+        .filter(([k, s]) => {
+          const isForecastHistoryGap =
+            k === "forecast" &&
+            scenarioData?.forecast?.is_available === false &&
+            ["MISSING_HISTORY", "INSUFFICIENT_HISTORY", "EMPTY_HISTORY"].includes(
+              scenarioData?.forecast?.error_code
+            );
+          if (isForecastHistoryGap) return false;
+          const engineCheck = isEngineFallbackOrFailed({
+            overviewPayload: scenarioData,
+            engineKey: k,
+            modelPayload: scenarioData?.[k],
+          });
+          return engineCheck.blocked || s === "failed" || s === "fallback" || s === "unavailable";
+        })
         .map(([k]) => k)
     : [];
 
@@ -464,10 +478,10 @@ export default function ScenarioSimulator() {
         />
       )}
 
-      {isRealMode && !apiError && (partialSimulationEngines.length > 0 || scenarioData?.degraded_mode) && (
+      {isRealMode && !apiError && partialSimulationEngines.length > 0 && (
         <DegradedState
           variant="partial"
-          affectedSignals={partialSimulationEngines}
+          affectedItems={partialSimulationEngines}
           message="Some simulation prediction engines returned degraded or fallback results. Impact comparison may be incomplete."
         />
       )}
@@ -542,7 +556,7 @@ export default function ScenarioSimulator() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* STEP 1: CURRENT BASELINE */}
         <div className="lg:col-span-4">
-          <div className="rounded-md border border-border bg-surface p-5 shadow-soft h-full flex flex-col">
+          <div className="dashboard-surface p-5 sm:p-6 h-full flex flex-col">
             <div className="flex items-center justify-between border-b border-border pb-3 mb-3">
               <div>
                 <span className="text-[10.5px] font-bold uppercase tracking-wider text-navy-soft block">
@@ -564,16 +578,16 @@ export default function ScenarioSimulator() {
                 <BaselineRow label="Acuity level" value={`ESI ${BASELINE_STATE.severity_level?.toFixed(1)}`} />
               </div>
 
-              <div className="mt-4 pt-3 border-t border-border grid grid-cols-2 gap-2">
-                <div className="rounded border border-border bg-bg p-2.5">
+              <div className="mt-4 pt-3 border-t border-border grid grid-cols-2 gap-2.5">
+                <div className="rounded-2xl border border-border bg-white/75 p-3">
                   <span className="text-[10.5px] font-semibold text-navy-soft block">Baseline Wait</span>
-                  <span className="font-mono text-base font-bold text-navy">
+                  <span className="text-lg font-extrabold text-navy tabular-nums">
                     {curWait != null ? `${curWait} min` : "--"}
                   </span>
                 </div>
-                <div className="rounded border border-border bg-bg p-2.5">
+                <div className="rounded-2xl border border-border bg-white/75 p-3">
                   <span className="text-[10.5px] font-semibold text-navy-soft block">Crowding Risk</span>
-                  <span className="font-mono text-base font-bold text-navy">{curCrowd}</span>
+                  <span className="text-lg font-extrabold text-navy">{curCrowd}</span>
                 </div>
               </div>
             </div>
@@ -582,7 +596,7 @@ export default function ScenarioSimulator() {
 
         {/* STEP 2: SCENARIO INTERVENTION CONTROLS */}
         <div className="lg:col-span-8">
-          <div className="rounded-md border border-border bg-surface p-5 shadow-soft h-full flex flex-col">
+          <div className="dashboard-surface p-5 sm:p-6 h-full flex flex-col">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-border pb-3 mb-4">
               <div>
                 <span className="text-[10.5px] font-bold uppercase tracking-wider text-navy-soft block">
@@ -599,7 +613,7 @@ export default function ScenarioSimulator() {
                 <button
                   type="button"
                   onClick={resetToBaseline}
-                  className="inline-flex min-h-9 sm:min-h-0 items-center gap-1 rounded border border-border bg-bg px-2.5 py-1.5 text-[11.5px] font-semibold text-navy-soft hover:bg-surface hover:text-navy transition-colors"
+                  className="inline-flex min-h-9 sm:min-h-0 items-center gap-1 rounded-full border border-border bg-white/80 px-3 py-1.5 text-[11.5px] font-semibold text-navy-muted hover:bg-white hover:text-navy transition-colors"
                 >
                   <RotateCcw className="h-3 w-3" /> Reset
                 </button>
@@ -608,10 +622,10 @@ export default function ScenarioSimulator() {
                     key={key}
                     type="button"
                     onClick={() => applyPreset(key)}
-                    className={`min-h-9 sm:min-h-0 rounded border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                    className={`min-h-9 sm:min-h-0 rounded-full border px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
                       activePreset === key
-                        ? "border-blue bg-blue-tint text-blue"
-                        : "border-border bg-bg text-navy-soft hover:bg-surface hover:text-navy"
+                        ? "border-teal bg-teal-tint text-[#003C50]"
+                        : "border-border bg-white/80 text-navy-muted hover:bg-white hover:text-navy"
                     }`}
                   >
                     {PRESET_SCENARIOS[key].label}
@@ -694,7 +708,7 @@ export default function ScenarioSimulator() {
                 type="button"
                 onClick={() => runSimulation()}
                 disabled={loadingScenario}
-                className="inline-flex items-center gap-2 rounded-md bg-navy px-5 py-2.5 text-[13px] font-bold text-white hover:bg-navy/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+                className="inline-flex items-center gap-2 rounded-full bg-teal px-6 py-2.5 text-[13.5px] font-bold text-white shadow-soft hover:bg-blue-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
               >
                 {loadingScenario ? (
                   <>
@@ -775,19 +789,19 @@ export default function ScenarioSimulator() {
           </div>
 
           {/* Primary impact metrics */}
-          <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
+          <div className="dashboard-surface p-5 sm:p-6">
             <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
-              <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy">
+              <h3 className="text-[16px] font-bold text-navy">
                 Projected Operational Impact
               </h3>
-              <span className="rounded border border-amber/30 bg-amber-tint px-2.5 py-1 text-[11px] font-mono font-bold text-amber-dark uppercase">
+              <span className="rounded-full border border-amber/40 bg-amber-tint px-3 py-1 text-[11px] font-bold text-amber-dark uppercase">
                 SIMULATION / WHAT-IF
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
               {/* Waiting Time */}
-              <div className="rounded border border-border bg-bg p-3.5 flex flex-col gap-1">
+              <div className="rounded-2xl border border-border bg-white/75 p-4 flex flex-col gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">Waiting Time</span>
                 <span className="font-mono text-2xl font-bold text-navy mt-1">
                   {scnWait != null ? `${scnWait} min` : "--"}
@@ -799,7 +813,7 @@ export default function ScenarioSimulator() {
               </div>
 
               {/* Crowding Risk */}
-              <div className="rounded border border-border bg-bg p-3.5 flex flex-col gap-1">
+              <div className="rounded-2xl border border-border bg-white/75 p-4 flex flex-col gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">Crowding Risk</span>
                 <div className="mt-1">
                   <StatusBadge label={scnCrowd} tone={crowdingTone(scnCrowd)} size="lg" />
@@ -811,7 +825,7 @@ export default function ScenarioSimulator() {
               </div>
 
               {/* Arrival Rate */}
-              <div className="rounded border border-border bg-bg p-3.5 flex flex-col gap-1">
+              <div className="rounded-2xl border border-border bg-white/75 p-4 flex flex-col gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">Arrival Rate</span>
                 <span className="font-mono text-2xl font-bold text-navy mt-1">{scnArr} /hr</span>
                 <div className="flex items-center gap-2 mt-1">
@@ -848,8 +862,8 @@ export default function ScenarioSimulator() {
           </div>
 
           {/* Side-by-side comparison table */}
-          <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
-            <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy border-b border-border pb-3 mb-1">
+          <div className="dashboard-surface p-5 sm:p-6">
+            <h3 className="text-[16px] font-bold text-navy border-b border-border pb-3 mb-1">
               Baseline vs Scenario Comparison
             </h3>
 
@@ -911,8 +925,8 @@ export default function ScenarioSimulator() {
 
             <CompareRow
               label="Bed Occupancy"
-              baseline={`${BASELINE_STATE.occupancy_percent}%`}
-              scenario={`${scenarioControls.occupancy_percent}%`}
+              baseline={BASELINE_STATE.occupancy_percent}
+              scenario={scenarioControls.occupancy_percent}
               diff={scenarioControls.occupancy_percent - BASELINE_STATE.occupancy_percent}
               unit="%"
               diffUnit="%"

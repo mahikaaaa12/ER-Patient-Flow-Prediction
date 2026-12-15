@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -39,6 +41,7 @@ HOSPITAL_STATE_FIELDS = {
     "arrival_observations",
     "observation_timestamp",
     "forecast_mode",
+    "facility_id",
 }
 
 
@@ -132,6 +135,8 @@ class BackendCallResult:
     error_code: Optional[str] = None
     error_message: Optional[str] = None
     validation_failed: bool = False
+    is_auth_error: bool = False
+    is_permission_error: bool = False
     is_timeout: bool = False
     is_unavailable: bool = False
     latency_ms: float = 0.0
@@ -157,6 +162,33 @@ class BackendAPIClient:
         self._explicit_token = internal_token
         self._transport = transport
         self._sleep_fn = sleep_fn or time.sleep
+        self._loopback_base_cache: Dict[str, str] = {}
+
+    def _candidate_base_urls(self) -> List[str]:
+        configured = self.base_url
+        if self._transport is not None or not configured:
+            return [configured]
+
+        try:
+            parsed = urlparse(configured)
+        except Exception:
+            return [configured]
+
+        if parsed.scheme != "http" or (parsed.hostname or "").lower() != "localhost":
+            return [configured]
+
+        ipv4_base = configured.replace("://localhost", "://127.0.0.1", 1)
+        if ipv4_base == configured:
+            return [configured]
+
+        preferred = self._loopback_base_cache.get(configured)
+        if preferred == ipv4_base:
+            return [ipv4_base, configured]
+        if preferred == configured:
+            return [configured, ipv4_base]
+        # On Windows, socket.getaddrinfo("localhost") orders IPv6 ::1 before IPv4 127.0.0.1,
+        # adding ~2s SYN-refused latency per connection when Uvicorn binds IPv4 only.
+        return [ipv4_base, configured] if os.name == "nt" else [configured, ipv4_base]
 
     @property
     def base_url(self) -> str:
@@ -204,6 +236,14 @@ class BackendAPIClient:
 
         return headers
 
+    @staticmethod
+    def _is_loopback_url(url: str) -> bool:
+        try:
+            host = (urlparse(url).hostname or "").strip().lower()
+            return host in {"localhost", "127.0.0.1", "::1"}
+        except Exception:
+            return False
+
     def _request(
         self,
         method: str,
@@ -226,22 +266,49 @@ class BackendAPIClient:
         last_error: Optional[BackendCallResult] = None
 
         for attempt in range(attempts):
-            client_kwargs: Dict[str, Any] = {
-                "base_url": self.base_url,
-                "timeout": timeout,
-            }
-            if self._transport is not None:
-                client_kwargs["transport"] = self._transport
+            candidate_urls = self._candidate_base_urls()
+            response = None
+            last_exc: Optional[Exception] = None
+            used_base_url = candidate_urls[0]
 
-            try:
-                with httpx.Client(**client_kwargs) as client:
-                    response = client.request(
-                        method=method,
-                        url=path,
-                        json=json_body,
-                        params=params,
-                        headers=self._build_headers(req_id),
-                    )
+            for candidate_base in candidate_urls:
+                client_kwargs: Dict[str, Any] = {
+                    "base_url": candidate_base,
+                    "timeout": timeout,
+                }
+                if self._transport is not None:
+                    client_kwargs["transport"] = self._transport
+                elif self._is_loopback_url(candidate_base):
+                    # Never route local loopback service-to-service traffic through HTTP(S)_PROXY
+                    client_kwargs["trust_env"] = False
+
+                try:
+                    with httpx.Client(**client_kwargs) as client:
+                        response = client.request(
+                            method=method,
+                            url=path,
+                            json=json_body,
+                            params=params,
+                            headers=self._build_headers(req_id),
+                        )
+                    used_base_url = candidate_base
+                    if len(candidate_urls) > 1:
+                        self._loopback_base_cache[self.base_url] = candidate_base
+                    last_exc = None
+                    break
+                except (httpx.ConnectError, httpx.ConnectTimeout) as conn_exc:
+                    last_exc = conn_exc
+                    if self._loopback_base_cache.get(self.base_url) == candidate_base:
+                        self._loopback_base_cache.pop(self.base_url, None)
+                    continue
+                except httpx.TimeoutException as timeout_exc:
+                    last_exc = timeout_exc
+                    break
+                except httpx.HTTPError as http_exc:
+                    last_exc = http_exc
+                    break
+
+            if response is not None:
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
 
                 if 200 <= response.status_code < 300:
@@ -258,12 +325,13 @@ class BackendAPIClient:
                             latency_ms=elapsed_ms,
                         )
                     logger.info(
-                        "[BackendClient] %s %s status=%s request_id=%s latency_ms=%.2f",
+                        "[BackendClient] %s %s status=%s request_id=%s latency_ms=%.2f target=%s",
                         method,
                         path,
                         response.status_code,
                         req_id,
                         elapsed_ms,
+                        used_base_url,
                     )
                     return BackendCallResult(
                         ok=True,
@@ -300,6 +368,8 @@ class BackendAPIClient:
                     or req_id
                 )
                 is_val_err = response.status_code in (400, 422)
+                is_auth_err = response.status_code == 401
+                is_perm_err = response.status_code == 403
 
                 result = BackendCallResult(
                     ok=False,
@@ -309,7 +379,9 @@ class BackendAPIClient:
                     error_code=err_code,
                     error_message=err_msg,
                     validation_failed=is_val_err,
-                    is_unavailable=not is_val_err,
+                    is_auth_error=is_auth_err,
+                    is_permission_error=is_perm_err,
+                    is_unavailable=not (is_val_err or is_auth_err or is_perm_err),
                     latency_ms=elapsed_ms,
                 )
 
@@ -325,7 +397,7 @@ class BackendAPIClient:
                     return result
 
                 last_error = result
-            except httpx.TimeoutException:
+            elif isinstance(last_exc, httpx.TimeoutException):
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
                 logger.warning(
                     "[BackendClient] Timeout %s %s attempt=%d/%d request_id=%s",
@@ -345,7 +417,7 @@ class BackendAPIClient:
                     is_unavailable=True,
                     latency_ms=elapsed_ms,
                 )
-            except httpx.HTTPError:
+            else:
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
                 logger.warning(
                     "[BackendClient] Transport error %s %s attempt=%d/%d request_id=%s",
@@ -447,9 +519,17 @@ class BackendAPIClient:
     def analyze_operations(
         self,
         hospital_state: Dict[str, Any],
+        overview_predictions: Optional[Dict[str, Any]] = None,
         correlation_id: Optional[str] = None,
     ) -> BackendCallResult:
-        return self._request("POST", "/api/orchestrator/analyze", json_body=hospital_state, correlation_id=correlation_id)
+        if overview_predictions is not None:
+            body: Dict[str, Any] = {
+                "hospital_state": hospital_state,
+                "predictions": overview_predictions,
+            }
+        else:
+            body = hospital_state
+        return self._request("POST", "/api/orchestrator/analyze", json_body=body, correlation_id=correlation_id)
 
 
 # Shared internal backend client singleton

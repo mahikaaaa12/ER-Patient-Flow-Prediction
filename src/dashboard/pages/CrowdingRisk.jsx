@@ -23,10 +23,24 @@ const CROWDING_RISK_LEVELS = ["Low", "Moderate", "High", "Critical"];
 
 const LEVEL_TONE = {
   Low: "green",
+  LOW: "green",
   Moderate: "amber",
+  MODERATE: "amber",
   High: "red",
+  HIGH: "red",
   Critical: "red",
+  CRITICAL: "red",
 };
+
+function readProb(probs, key) {
+  if (!probs || typeof probs !== "object") return 0;
+  return Number(
+    probs[key] ??
+      probs[key.toUpperCase()] ??
+      probs[key.toLowerCase()] ??
+      0
+  );
+}
 
 const DEFAULT_TIMELINE = [
   { time: "4:00 PM", level: "Moderate" },
@@ -43,6 +57,7 @@ export default function CrowdingRisk() {
     predictionMeta,
     operationalState,
     loading,
+    moduleRefreshing,
     error,
     lastUpdated,
     lastRefreshedAt,
@@ -51,10 +66,12 @@ export default function CrowdingRisk() {
     modelStatus,
     hasRunPredictions,
     isStaleOnError,
+    refreshModulePrediction,
     retryPredictions,
   } = useERContext();
 
-  const data = isRealMode ? predictions?.crowding_risk || null : predictions?.crowding_risk || null;
+  const data = predictions?.crowding_risk || null;
+  const isModuleLoading = Boolean(loading || moduleRefreshing?.crowding_risk);
   const moduleModelInfo = getModelInfo("crowding_model", { predictionPayload: data, predictionMeta });
   const moduleDataQuality = assessModuleDataQuality({
     moduleKey: "crowding_risk",
@@ -62,6 +79,7 @@ export default function CrowdingRisk() {
     predictionPayload: data,
     overviewPayload: predictions,
     error,
+    loading: isModuleLoading,
     isDemoMode,
   });
 
@@ -89,10 +107,10 @@ export default function CrowdingRisk() {
   const probabilityBars = isRealMode
     ? data?.probabilities
       ? [
-          { label: "Critical Risk", value: Math.round((data.probabilities.Critical || 0) * 100), tone: "red" },
-          { label: "High Risk", value: Math.round((data.probabilities.High || 0) * 100), tone: "red" },
-          { label: "Moderate Risk", value: Math.round((data.probabilities.Moderate || 0) * 100), tone: "amber" },
-          { label: "Low Risk", value: Math.round((data.probabilities.Low || 0) * 100), tone: "green" },
+          { label: "Critical Risk", value: Math.round(readProb(data.probabilities, "Critical") * 100), tone: "red" },
+          { label: "High Risk", value: Math.round(readProb(data.probabilities, "High") * 100), tone: "red" },
+          { label: "Moderate Risk", value: Math.round(readProb(data.probabilities, "Moderate") * 100), tone: "amber" },
+          { label: "Low Risk", value: Math.round(readProb(data.probabilities, "Low") * 100), tone: "green" },
         ]
       : []
     : [
@@ -104,7 +122,7 @@ export default function CrowdingRisk() {
 
   const timelineRows = isRealMode ? data?.risk_timeline || [] : DEFAULT_TIMELINE;
 
-  const isCriticalOrHigh = crowdingSummary.level === "Critical" || crowdingSummary.level === "High" || crowdingSummary.level === "HIGH";
+  const isCriticalOrHigh = ["CRITICAL", "HIGH"].includes(String(crowdingSummary.level || "").toUpperCase());
 
   return (
     <div className="flex flex-col gap-6">
@@ -173,14 +191,14 @@ export default function CrowdingRisk() {
             title="Crowding risk service is currently unavailable"
             message="Crowding classifier is unavailable. No new crowding assessment could be generated."
             detail={crowdFallback.reason}
-            onRetry={retryPredictions}
+            onRetry={() => refreshModulePrediction("crowding_risk")}
           />
         ) : (
           <EmptyState
-            title="No crowding assessment generated yet"
+            title="Crowding assessment pending initialization"
             message="Run live department predictions to calculate crowding probability and risk index."
-            actionLabel="Run Predictions"
-            onAction={retryPredictions}
+            actionLabel="Load Crowding Risk Prediction"
+            onAction={() => refreshModulePrediction("crowding_risk")}
           />
         )
       ) : null}
@@ -188,11 +206,11 @@ export default function CrowdingRisk() {
       {/* 2. PRIMARY RESULT & MAIN VISUALIZATION */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* PRIMARY RESULT PANEL */}
-        <div className="rounded-md border border-border bg-surface p-5 shadow-soft flex flex-col justify-between">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft">
-                PRIMARY CROWDING RESULT
+              <span className="text-[11px] font-bold uppercase tracking-wider text-teal">
+                Primary Crowding Result
               </span>
               <StatusBadge
                 label={crowdingSummary.level}
@@ -201,9 +219,9 @@ export default function CrowdingRisk() {
             </div>
 
             <div className="mt-4">
-              <p className="text-[12px] font-medium text-navy-muted">Crowding Risk Assessment</p>
+              <p className="text-[12.5px] font-semibold text-navy-muted">Crowding Risk Assessment</p>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono text-3xl font-bold text-navy">
+                <span className="text-4xl font-extrabold tracking-tight text-navy tabular-nums">
                   {crowdingSummary.score}
                 </span>
                 <span className="text-[13px] font-semibold text-navy-soft">/ 100 Risk Score</span>
@@ -224,10 +242,10 @@ export default function CrowdingRisk() {
                   return (
                     <div
                       key={lvl}
-                      className={`rounded py-1.5 border transition-colors ${
+                      className={`rounded-xl py-1.5 border transition-colors ${
                         isActive
-                          ? "border-navy bg-navy text-white"
-                          : "border-border bg-bg text-navy-soft"
+                          ? "border-teal bg-teal text-white shadow-xs"
+                          : "border-border bg-white/75 text-navy-soft"
                       }`}
                     >
                       {lvl}
@@ -240,7 +258,9 @@ export default function CrowdingRisk() {
 
           <div className="mt-5 border-t border-border pt-3">
             <span className="text-[11px] font-bold uppercase tracking-wider text-navy-soft block mb-1">Current Occupancy</span>
-            <span className="font-mono text-lg font-bold text-navy">{operationalState.occupancy_percent || 78}% capacity</span>
+            <span className="text-lg font-extrabold text-navy tabular-nums">
+              {operationalState?.occupancy_percent ?? "--"}% capacity
+            </span>
           </div>
         </div>
 
@@ -273,7 +293,7 @@ export default function CrowdingRisk() {
               </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {timelineRows.map((row) => (
-                  <div key={row.time} className="rounded border border-border bg-bg p-2.5 flex items-center justify-between">
+                  <div key={row.time} className="rounded-xl border border-border bg-white/75 p-2.5 flex items-center justify-between">
                     <span className="text-[12px] font-medium text-navy">{row.time}</span>
                     <StatusBadge label={row.level} tone={LEVEL_TONE[row.level] || "amber"} />
                   </div>
@@ -285,50 +305,50 @@ export default function CrowdingRisk() {
       </div>
 
       {/* 3. SUPPORTING FACTORS */}
-      <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
+      <div className="dashboard-surface p-5 sm:p-6">
         <div className="border-b border-border pb-3 mb-4">
-          <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy">
+          <h3 className="text-[16px] font-bold text-navy">
             Current Department Observations
           </h3>
-          <p className="text-[12px] text-navy-muted">
+          <p className="text-[12.5px] text-navy-soft">
             Observed operational measurements used to estimate crowding pressure (not proven causal claims)
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 text-[13px]">
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Bed Occupancy</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState.occupancy_percent ?? "--"}%</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState.occupancy_percent ?? "--"}%</span>
             <span className="text-[11px] text-amber-dark block font-semibold">Reported utilization</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Patients Waiting</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState.patients_waiting ?? "--"} pts</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState.patients_waiting ?? "--"} pts</span>
             <span className="text-[11px] text-amber-dark block font-semibold">Active queue</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Arrival Rate</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState.arrival_rate ?? "--"} pts/hr</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState.arrival_rate ?? "--"} pts/hr</span>
             <span className="text-[11px] text-navy-muted block">Inflow active</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Available Beds</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState.available_beds ?? "--"} beds</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState.available_beds ?? "--"} beds</span>
             <span className="text-[11px] text-teal block font-semibold">Beds open</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Active Physicians / Nurses</span>
-            <span className="font-mono font-bold text-navy text-base">{operationalState.available_doctors ?? "--"} MD / {operationalState.available_nurses ?? "--"} RN</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">{operationalState.available_doctors ?? "--"} MD / {operationalState.available_nurses ?? "--"} RN</span>
             <span className="text-[11px] text-navy-muted block font-semibold">On shift</span>
           </div>
 
-          <div className="rounded border border-border bg-bg p-3">
+          <div className="rounded-2xl border border-border bg-white/75 p-3.5">
             <span className="text-[11px] text-navy-soft font-medium block">Acuity Index</span>
-            <span className="font-mono font-bold text-navy text-base">Level {operationalState.severity_level ?? "--"}</span>
+            <span className="font-extrabold text-navy text-lg tabular-nums">Level {operationalState.severity_level ?? "--"}</span>
             <span className="text-[11px] text-navy-muted block font-semibold">Reported severity</span>
           </div>
         </div>
@@ -345,7 +365,7 @@ export default function CrowdingRisk() {
       />
 
       {/* 5. MODEL INFORMATION */}
-      <div className="rounded-md border border-border bg-surface p-5 shadow-soft">
+      <div className="dashboard-surface p-5 sm:p-6">
         <div className="border-b border-border pb-3 mb-3 flex items-center justify-between">
           <div>
             <h3 className="text-[14px] font-bold uppercase tracking-wider text-navy">
@@ -374,7 +394,9 @@ export default function CrowdingRisk() {
 
           <div>
             <span className="text-[11px] font-semibold text-navy-soft block">Inference Latency</span>
-            <span className="font-mono font-medium text-navy">19.1 ms</span>
+            <span className="font-mono font-medium text-navy">
+              {data?.latency_ms != null ? `${data.latency_ms} ms` : isDemoMode ? "Demo simulated" : "Not reported"}
+            </span>
           </div>
 
           <div>

@@ -241,16 +241,30 @@ class EnterpriseRBACUserManagementTests(unittest.TestCase):
             self.assertEqual(role_clients[non_admin].get("/api/admin/users").status_code, 403)
 
         # Granular module access (Part 4):
-        # 1. Patient Forecast (/api/predict/deep-learning): NURSE excluded, others allowed
-        self.assertEqual(
-            role_clients["NURSE"].post("/api/predict/deep-learning?horizon=24h&mode=demo", json=self.sample_state).status_code,
-            403,
-        )
-        for forecast_ok in ["SUPER_ADMIN", "HOSPITAL_ADMIN", "ER_MANAGER", "DOCTOR", "DATA_ANALYST", "VIEWER"]:
+        # 1. Patient Forecast (/api/predict/deep-learning): clinical & operational roles including NURSE allowed
+        for forecast_ok in ["SUPER_ADMIN", "HOSPITAL_ADMIN", "ER_MANAGER", "DOCTOR", "NURSE", "DATA_ANALYST", "VIEWER"]:
             self.assertEqual(
                 role_clients[forecast_ok].post("/api/predict/deep-learning?horizon=24h&mode=demo", json=self.sample_state).status_code,
                 200,
                 f"{forecast_ok} should access /api/predict/deep-learning",
+            )
+
+        # 1b. Persistent History Ingestion (/api/history/arrivals): least-privilege restricted to SUPER_ADMIN, HOSPITAL_ADMIN, ER_MANAGER
+        obs_payload = {
+            "facility_id": "fac-north",
+            "observations": [{"timestamp": "2026-12-01T00:00:00Z", "arrival_rate": 18.0}],
+        }
+        for ingest_no in ["DOCTOR", "NURSE", "DATA_ANALYST", "VIEWER"]:
+            self.assertEqual(
+                role_clients[ingest_no].post("/api/history/arrivals", json=obs_payload).status_code,
+                403,
+                f"{ingest_no} must NOT ingest hospital history",
+            )
+        for ingest_ok in ["SUPER_ADMIN", "HOSPITAL_ADMIN", "ER_MANAGER"]:
+            self.assertEqual(
+                role_clients[ingest_ok].post("/api/history/arrivals", json=obs_payload).status_code,
+                200,
+                f"{ingest_ok} should ingest hospital history",
             )
 
         # 2. Flow Patterns (/api/patterns/flow): DOCTOR & VIEWER excluded; NURSE, ER_MANAGER, DATA_ANALYST, HOSPITAL_ADMIN, SUPER_ADMIN allowed

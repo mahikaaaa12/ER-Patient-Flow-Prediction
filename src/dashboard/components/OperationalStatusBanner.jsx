@@ -30,6 +30,7 @@ export default function OperationalStatusBanner({
   retrying = false,
   moduleName = null,
   unavailableReason = null,
+  unavailableTitle = null,
   retryLabel = "Retry",
   retryDisabled = false,
   consecutiveRetries = 0,
@@ -60,6 +61,7 @@ export default function OperationalStatusBanner({
             const st = statusMap[key];
             const isOk = st === "success" || st === "demo" || st === "loaded";
             const isUp = st === "updating" || st === "loading";
+            const isAwaitHist = st === "awaiting_history";
             const isErr = st === "error" || st === "failed" || st === "timeout" || st === "unavailable";
             return (
               <div key={key} className="flex items-center gap-1.5">
@@ -70,12 +72,14 @@ export default function OperationalStatusBanner({
                       ? "text-teal font-semibold"
                       : isUp
                       ? "text-blue font-semibold animate-pulse"
+                      : isAwaitHist
+                      ? "text-amber-dark font-semibold"
                       : isErr
                       ? "text-red font-bold"
                       : "text-navy-muted"
                   }
                 >
-                  {isOk ? "● Complete" : isUp ? "● Running" : isErr ? "⚠ Degraded" : "○ Pending"}
+                  {isOk ? "● Complete" : isUp ? "● Running" : isAwaitHist ? "○ Awaiting history" : isErr ? "⚠ Degraded" : "○ Pending"}
                 </span>
               </div>
             );
@@ -90,7 +94,7 @@ export default function OperationalStatusBanner({
   if (unavailableReason) {
     return (
       <UnavailableState
-        title={`${moduleName || "Prediction"} unavailable`}
+        title={unavailableTitle || `${moduleName || "Prediction"} unavailable`}
         message={unavailableReason}
         onRetry={onRetry}
         retrying={retrying}

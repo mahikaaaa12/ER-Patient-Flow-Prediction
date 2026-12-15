@@ -1,5 +1,6 @@
 export const DATA_QUALITY_STATUS = {
   COMPLETE: "COMPLETE",
+  PENDING: "PENDING",
   PARTIAL: "PARTIAL",
   MISSING_REQUIRED: "MISSING_REQUIRED",
   INSUFFICIENT_HISTORY: "INSUFFICIENT_HISTORY",
@@ -12,6 +13,12 @@ export const DATA_QUALITY_UI_CONFIG = {
     label: "Complete Data",
     tone: "teal",
     description: "Required operational inputs and backend signals are present and valid.",
+  },
+  PENDING: {
+    status: "PENDING",
+    label: "Pending Evaluation",
+    tone: "blue",
+    description: "Prediction assessment has not completed yet for the current operational state.",
   },
   PARTIAL: {
     status: "PARTIAL",
@@ -173,10 +180,11 @@ function normalizeBackendStatus(raw) {
 }
 
 const SEVERITY_RANK = {
-  UNAVAILABLE: 5,
-  MISSING_REQUIRED: 4,
-  INSUFFICIENT_HISTORY: 3,
-  PARTIAL: 2,
+  UNAVAILABLE: 6,
+  MISSING_REQUIRED: 5,
+  INSUFFICIENT_HISTORY: 4,
+  PARTIAL: 3,
+  PENDING: 2,
   COMPLETE: 1,
 };
 
@@ -280,6 +288,7 @@ export function assessModuleDataQuality({
   overviewPayload = null,
   validationErrors = null,
   error = null,
+  loading = false,
   isDemoMode = false,
   horizon = null,
 } = {}) {
@@ -511,16 +520,32 @@ export function assessModuleDataQuality({
     }
   }
 
-  // If no payload yet and no error/missing input, report UNAVAILABLE cleanly rather than COMPLETE
+  // Distinguish true backend engine failure from initial/in-flight pending evaluation
   if (!predictionPayload && !error && moduleKey !== "scenario_simulator" && !inputAudit?.hasMissingRequired && !inputAudit?.hasInvalidRequired) {
-    candidateStatuses.push(DATA_QUALITY_STATUS.UNAVAILABLE);
-    warnings.push({
-      code: "PREDICTION_PENDING",
-      severity: "info",
-      field: null,
-      message: "Backend prediction data has not been loaded for this module yet.",
-      impact: "Run or refresh predictions to evaluate input and signal completeness.",
-    });
+    const engineStatusRaw = String(overviewPayload?.engine_status?.[moduleKey] || "").toLowerCase();
+    if (engineStatusRaw === "failed" || engineStatusRaw === "unavailable" || engineStatusRaw === "error") {
+      candidateStatuses.push(DATA_QUALITY_STATUS.UNAVAILABLE);
+      warnings.push({
+        code: "ENGINE_UNAVAILABLE",
+        severity: "critical",
+        field: null,
+        message: "The backend engine reported an execution failure for this module.",
+        impact: "Prediction output could not be generated for this module. Retry this module or inspect service health.",
+      });
+    } else {
+      candidateStatuses.push(DATA_QUALITY_STATUS.PENDING);
+      warnings.push({
+        code: loading ? "PREDICTION_LOADING" : "PREDICTION_PENDING",
+        severity: "info",
+        field: null,
+        message: loading
+          ? "Fetching live backend prediction assessment for this module..."
+          : "Backend prediction evaluation has not completed for the current operational state yet.",
+        impact: loading
+          ? "Module completeness will update as soon as the prediction response finishes."
+          : "Run or refresh predictions to evaluate input and signal completeness.",
+      });
+    }
   }
 
   const dedupedWarnings = dedupeWarnings(warnings);
@@ -555,6 +580,7 @@ export function assessOverviewDataQuality({
   operationalState = null,
   predictions = null,
   error = null,
+  loading = false,
   validationErrors = null,
   isDemoMode = false,
 } = {}) {
@@ -569,6 +595,7 @@ export function assessOverviewDataQuality({
         overviewPayload: predictions,
         validationErrors,
         error,
+        loading,
         isDemoMode,
       }),
     },
@@ -582,6 +609,7 @@ export function assessOverviewDataQuality({
         overviewPayload: predictions,
         validationErrors,
         error,
+        loading,
         isDemoMode,
       }),
     },
@@ -595,6 +623,7 @@ export function assessOverviewDataQuality({
         overviewPayload: predictions,
         validationErrors,
         error,
+        loading,
         isDemoMode,
       }),
     },
@@ -608,6 +637,7 @@ export function assessOverviewDataQuality({
         overviewPayload: predictions,
         validationErrors,
         error,
+        loading,
         isDemoMode,
       }),
     },
@@ -621,6 +651,7 @@ export function assessOverviewDataQuality({
         overviewPayload: predictions,
         validationErrors,
         error,
+        loading,
         isDemoMode,
       }),
     },
@@ -628,10 +659,13 @@ export function assessOverviewDataQuality({
 
   const allStatuses = pillars.map((p) => p.assessment.status);
   const allComplete = allStatuses.every((s) => s === DATA_QUALITY_STATUS.COMPLETE);
+  const allPending = allStatuses.every((s) => s === DATA_QUALITY_STATUS.PENDING);
   const allUnavailable = allStatuses.every((s) => s === DATA_QUALITY_STATUS.UNAVAILABLE);
 
   let overallStatus = DATA_QUALITY_STATUS.COMPLETE;
-  if (allUnavailable) {
+  if (allPending) {
+    overallStatus = DATA_QUALITY_STATUS.PENDING;
+  } else if (allUnavailable) {
     overallStatus = DATA_QUALITY_STATUS.UNAVAILABLE;
   } else if (!allComplete) {
     // Preserve MISSING_REQUIRED when required inputs are broken; otherwise consolidated mix is PARTIAL

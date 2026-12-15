@@ -2,6 +2,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Database,
   History,
   Info,
@@ -11,12 +12,14 @@ import { DATA_QUALITY_STATUS, DATA_QUALITY_UI_CONFIG } from "../utils/dataQualit
 
 const TONE_CLASSES = {
   teal: "border-teal/35 bg-teal-tint text-teal",
+  blue: "border-blue/35 bg-blue-tint text-blue",
   amber: "border-amber/50 bg-amber-tint text-amber-dark",
   red: "border-red/40 bg-red-tint text-red-dark",
 };
 
 const ICON_BY_STATUS = {
   [DATA_QUALITY_STATUS.COMPLETE]: CheckCircle2,
+  [DATA_QUALITY_STATUS.PENDING]: Clock,
   [DATA_QUALITY_STATUS.PARTIAL]: AlertTriangle,
   [DATA_QUALITY_STATUS.MISSING_REQUIRED]: AlertCircle,
   [DATA_QUALITY_STATUS.INSUFFICIENT_HISTORY]: History,
@@ -90,10 +93,13 @@ export default function DataQualityWarning({
     );
   }
 
+  const isPending = status === DATA_QUALITY_STATUS.PENDING;
   const isSevere =
     status === DATA_QUALITY_STATUS.MISSING_REQUIRED || status === DATA_QUALITY_STATUS.UNAVAILABLE;
 
-  const containerStyle = isSevere
+  const containerStyle = isPending
+    ? "border-blue/35 bg-blue-tint/60 text-blue"
+    : isSevere
     ? "border-red/40 bg-red-tint/60 text-red-dark"
     : "border-amber/50 bg-amber-tint/70 text-amber-dark";
 

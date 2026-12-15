@@ -160,6 +160,7 @@ export default function Overview() {
     operationalState,
     predictions: data,
     error,
+    loading,
     isDemoMode,
   });
 
@@ -191,29 +192,44 @@ export default function Overview() {
         />
       )}
 
-      {/* 1. PAGE HEADER */}
-      <div className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-navy sm:text-3xl">
-            Emergency Department
-          </h1>
-          <p className="mt-1 text-[13px] text-navy-muted">
-            Live snapshot of emergency department demand and operational risk.
-          </p>
-          <div className="mt-2">
-            <OperatingModePill
-              mode={mode}
-              responseMode={data?.mode || predictionMeta?.mode || null}
-              showPathway={false}
-            />
+      {/* 1. WELCOME & OPERATIONAL COMMAND HEADER */}
+      <div className="dashboard-surface p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="mb-1 inline-block text-[11px] font-bold uppercase tracking-[0.14em] text-teal">
+              Clinical Operations Command
+            </span>
+            <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em] text-navy sm:text-[2.25rem]">
+              Emergency Department Overview
+            </h1>
+            <p className="mt-1.5 text-sm text-navy-soft sm:text-[15px]">
+              Live snapshot of emergency department demand, capacity strain, and ML predictions.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5 text-xs">
+              <OperatingModePill
+                mode={mode}
+                responseMode={data?.mode || predictionMeta?.mode || null}
+                showPathway={false}
+              />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-3 py-1 font-semibold text-navy-muted">
+                <Clock className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                {currentTime.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} ·{" "}
+                {currentTime.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+              </span>
+              {formattedRefreshTime && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-3 py-1 font-medium text-navy-soft">
+                  Updated {formattedRefreshTime}
+                </span>
+              )}
+            </div>
           </div>
+          <Link
+            to="/dashboard/ai-assistant"
+            className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-full bg-teal px-5 py-2.5 text-[13.5px] font-semibold text-white shadow-soft transition-colors hover:bg-blue-dark sm:self-auto"
+          >
+            <Bot className="h-4 w-4" aria-hidden="true" /> Ask ERFlow
+          </Link>
         </div>
-        <Link
-          to="/dashboard/ai-assistant"
-          className="inline-flex min-h-10 items-center justify-center gap-1.5 self-start rounded-md bg-blue px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-dark sm:self-auto"
-        >
-          <Bot className="h-3.5 w-3.5" /> Ask ERFlow
-        </Link>
       </div>
 
       <PredictionMetadata
@@ -246,42 +262,80 @@ export default function Overview() {
 
       <DataQualitySummary summary={overviewDataQuality} />
 
-      {/* 2. CURRENT OPERATIONS */}
+      {/* 2. CURRENT OPERATIONS KPI STRIP */}
       <section>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="dashboard-section-title">Current operations</h2>
-          <span className="rounded-full bg-bg px-2.5 py-1 text-[11px] font-medium text-navy-soft">
+          <h2 className="dashboard-section-title text-lg font-bold text-navy">Current operations</h2>
+          <span className="rounded-full border border-border bg-white/75 px-3 py-1 text-[11.5px] font-semibold text-navy-muted">
             {isDemoMode ? "Demo inputs" : "Current inputs"}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface sm:grid-cols-4">
-          <div className="border-b border-r border-border p-3.5 sm:border-b-0 sm:p-4">
-            <p className="text-[11px] font-medium text-navy-soft">Occupancy</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-navy">{operationalState.occupancy_percent}<span className="ml-0.5 text-sm font-medium text-navy-soft">%</span></p>
-          </div>
-          <div className="border-b border-border p-3.5 sm:border-b-0 sm:border-r sm:p-4">
-            <p className="text-[11px] font-medium text-navy-soft">Waiting queue</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-navy">{operationalState.patients_waiting}<span className="ml-1 text-xs font-medium text-navy-soft">patients</span></p>
-          </div>
-          <div className="border-r border-border p-3.5 sm:p-4">
-            <p className="text-[11px] font-medium text-navy-soft">Arrivals</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-navy">{operationalState.arrival_rate}<span className="ml-1 text-xs font-medium text-navy-soft">/ hour</span></p>
-          </div>
-          <div className="p-3.5 sm:p-4">
-            <p className="text-[11px] font-medium text-navy-soft">Available beds · staff</p>
-            <p className="mt-1 font-mono text-lg font-semibold tracking-tight text-navy">
-              {operationalState.available_beds}<span className="ml-1 text-xs font-medium text-navy-soft">beds</span>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="dashboard-surface aqua-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-navy-soft">Department Occupancy</p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-tint text-teal">
+                <Percent className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-2.5 text-[1.9rem] font-extrabold tracking-tight text-navy tabular-nums">
+              {operationalState.occupancy_percent}
+              <span className="ml-1 text-sm font-semibold text-navy-soft">%</span>
             </p>
-            <p className="text-[10.5px] text-navy-soft">{operationalState.available_doctors} MD · {operationalState.available_nurses} RN</p>
+            <p className="mt-1 text-[11.5px] font-medium text-navy-soft">Active bed utilization</p>
+          </div>
+
+          <div className="dashboard-surface aqua-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-navy-soft">Waiting Queue</p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-tint text-teal">
+                <Users className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-2.5 text-[1.9rem] font-extrabold tracking-tight text-navy tabular-nums">
+              {operationalState.patients_waiting}
+              <span className="ml-1.5 text-sm font-semibold text-navy-soft">patients</span>
+            </p>
+            <p className="mt-1 text-[11.5px] font-medium text-navy-soft">Pending triage or exam</p>
+          </div>
+
+          <div className="dashboard-surface aqua-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-navy-soft">Expected Arrival Rate</p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-tint text-teal">
+                <TrendingUp className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-2.5 text-[1.9rem] font-extrabold tracking-tight text-navy tabular-nums">
+              {operationalState.arrival_rate}
+              <span className="ml-1.5 text-sm font-semibold text-navy-soft">/ hr</span>
+            </p>
+            <p className="mt-1 text-[11.5px] font-medium text-navy-soft">Current hourly patient intake</p>
+          </div>
+
+          <div className="dashboard-surface aqua-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-navy-soft">Available Beds · Staff</p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-tint text-teal">
+                <Activity className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-2.5 text-[1.9rem] font-extrabold tracking-tight text-navy tabular-nums">
+              {operationalState.available_beds}
+              <span className="ml-1.5 text-sm font-semibold text-navy-soft">beds</span>
+            </p>
+            <p className="mt-1 text-[11.5px] font-medium text-navy-soft">
+              {operationalState.available_doctors} Physicians · {operationalState.available_nurses} Nurses on duty
+            </p>
           </div>
         </div>
       </section>
 
       {/* ER OPERATIONS CONTROL PANEL (INPUTS) */}
       <details className="min-w-0">
-        <summary className="inline-flex min-h-10 cursor-pointer list-none items-center rounded-md border border-border bg-surface px-3.5 text-[12px] font-semibold text-navy transition-colors hover:bg-bg marker:hidden [&::-webkit-details-marker]:hidden">
-          <Sliders className="mr-2 h-3.5 w-3.5 text-blue" aria-hidden="true" />
+        <summary className="inline-flex min-h-10 cursor-pointer list-none items-center rounded-full border border-border bg-white/75 backdrop-blur-md px-4 text-[13px] font-semibold text-navy shadow-soft transition-colors hover:bg-white marker:hidden [&::-webkit-details-marker]:hidden">
+          <Sliders className="mr-2 h-3.5 w-3.5 text-teal" aria-hidden="true" />
           Adjust operational inputs
           <ChevronDown className="ml-2 h-3.5 w-3.5 text-navy-soft" aria-hidden="true" />
         </summary>
@@ -291,25 +345,25 @@ export default function Overview() {
       </details>
 
       {/* 3. PATIENT ARRIVAL FORECAST (MAIN VISUAL ELEMENT) */}
-      <div className="dashboard-surface min-w-0 p-4 sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3 mb-4">
+      <div className="dashboard-surface min-w-0 p-5 sm:p-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3.5 mb-4">
           <div>
-            <h2 className="text-[15px] font-bold text-navy">
+            <h2 className="text-[17px] font-bold text-navy">
               Patient Arrival Forecast
             </h2>
-            <p className="text-[12.5px] text-navy-soft">
+            <p className="text-[13px] text-navy-soft">
               Historical arrivals and Statistical Direct Ridge forecast across the selected horizon.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-mono text-navy-soft">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-4 bg-navy rounded-xs inline-block" /> Actual History
+          <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-semibold text-navy-muted">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+              <span className="h-1.5 w-4 bg-teal rounded-full inline-block" /> Actual History
             </span>
-              <span className="flex items-center gap-1.5">
-              <span className="h-2 w-4 bg-blue border-b border-dashed border-blue inline-block" /> Ridge Forecast
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/75 px-2.5 py-1">
+              <span className="h-1.5 w-4 bg-[#48AFC0] rounded-full inline-block" /> Ridge Forecast
             </span>
             {isForecastAvailable && data?.forecast?.predicted_peak_rate && (
-              <span className="rounded-md border border-blue/30 bg-blue-tint px-2 py-0.5 font-bold text-blue-dark">
+              <span className="rounded-full border border-teal/30 bg-teal-tint px-3 py-1 font-bold text-[#003C50]">
                 Predicted Peak: {data.forecast.predicted_peak_rate} pts/hr @ {data.forecast.predicted_peak_time || "7:00 PM"}
               </span>
             )}
@@ -323,29 +377,52 @@ export default function Overview() {
               showSkeleton
               skeletonVariant="chart"
             />
+          ) : isRealMode && !data && !error && !hasRunPredictions ? (
+            <LoadingState
+              message="Preparing initial arrival forecast assessment from current operational inputs..."
+              showSkeleton
+              skeletonVariant="chart"
+            />
           ) : forecastSeries ? (
             <TrendChart data={forecastSeries} height={280} tickEvery={3} />
-          ) : (
-            <UnavailableState
-              title="Forecasting service is currently unavailable"
-              message="Forecasting service is currently unavailable. No new forecast could be generated."
-              detail={forecastUnavailableReason}
-              onRetry={isRealMode ? retryPredictions : null}
-            />
-          )}
+          ) : (() => {
+            const fcErrCode = String(data?.forecast?.error_code || "").toUpperCase();
+            const isHistoryGapOrMissing =
+              isRealMode &&
+              data?.forecast?.is_available === false &&
+              ["MISSING_HISTORY", "INSUFFICIENT_HISTORY", "MISSING_TIMESTAMPS", "INSUFFICIENT_REAL_HISTORY"].includes(fcErrCode);
+            return (
+              <UnavailableState
+                title={
+                  isHistoryGapOrMissing
+                    ? fcErrCode === "MISSING_HISTORY"
+                      ? "Awaiting historical arrival data"
+                      : "Historical data coverage insufficient"
+                    : "Forecasting service temporarily unavailable"
+                }
+                message={
+                  isHistoryGapOrMissing
+                    ? "The ML forecasting model is loaded and healthy, but 168 consecutive hourly patient arrival observations are required in REAL mode."
+                    : "Forecasting service is currently unavailable. No new forecast could be generated."
+                }
+                detail={forecastUnavailableReason}
+                onRetry={isRealMode ? retryPredictions : null}
+              />
+            );
+          })()}
         </div>
       </div>
 
       {/* LOWER GRID: RISK SUMMARY, ALERTS, AND PREDICTION SERVICE STATUS */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         {/* 4. OPERATIONAL RISK SUMMARY */}
-        <div className="rounded-lg border border-border bg-surface p-4 sm:p-5 shadow-soft flex flex-col justify-between">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between">
           <div>
-            <div className="border-b border-border pb-3 mb-3.5">
-              <h3 className="text-[13px] font-bold uppercase tracking-wider text-navy">
+            <div className="border-b border-border pb-3 mb-4">
+              <h3 className="text-[16px] font-bold text-navy">
                 Operational Risk Summary
               </h3>
-              <p className="text-[11.5px] text-navy-soft">
+              <p className="text-[12px] text-navy-soft">
                 Live evaluated strain indicators
               </p>
             </div>
@@ -354,16 +431,17 @@ export default function Overview() {
               {/* WAIT TIME */}
               {(() => {
                 const wtAvail = hasFiniteNumber(data?.waiting_time?.waiting_time_minutes) && !isEngineFallbackOrFailed({ overviewPayload: data, engineKey: "waiting_time", modelPayload: data?.waiting_time }).blocked;
+                const wtPending = !wtAvail && isRealMode && !error && (loading || (!data && !hasRunPredictions));
                 return (
                   <div
                     onClick={() => wtAvail && setActiveModal("waiting_time")}
-                    className={`rounded-md border border-border bg-bg p-3.5 transition-colors ${wtAvail ? "cursor-pointer hover:border-blue/40" : ""}`}
+                    className={`rounded-2xl border border-border bg-white/75 p-4 transition-colors ${wtAvail ? "cursor-pointer hover:border-teal/40 hover:bg-white" : ""}`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Wait Time</span>
                       <StatusBadge
-                        label={wtAvail ? (data.waiting_time.trend || "Stable") : "Unavailable"}
-                        tone={!wtAvail ? "amber" : data.waiting_time.waiting_time_minutes > 40 ? "amber" : "green"}
+                        label={wtAvail ? (data.waiting_time.trend || "Stable") : wtPending ? (loading ? "Loading" : "Pending") : "Unavailable"}
+                        tone={wtAvail ? (data.waiting_time.waiting_time_minutes > 40 ? "amber" : "green") : wtPending ? "blue" : "amber"}
                       />
                     </div>
                     <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -375,8 +453,10 @@ export default function Overview() {
                           ? hasFiniteNumber(data?.waiting_time?.predicted_1h)
                             ? `1h proj: ${Math.round(data.waiting_time.predicted_1h)} min`
                             : "Verified prediction"
-                          : isRealMode && loading
-                          ? "Loading..."
+                          : wtPending
+                          ? loading
+                            ? "Loading..."
+                            : "Pending initialization"
                           : "Prediction unavailable"}
                       </span>
                     </div>
@@ -387,19 +467,22 @@ export default function Overview() {
               {/* CROWDING */}
               {(() => {
                 const crAvail = Boolean(data?.crowding_risk?.crowding_level) && !isEngineFallbackOrFailed({ overviewPayload: data, engineKey: "crowding_risk", modelPayload: data?.crowding_risk }).blocked;
+                const crPending = !crAvail && isRealMode && !error && (loading || (!data && !hasRunPredictions));
                 const crLevel = data?.crowding_risk?.crowding_level;
                 return (
                   <div
                     onClick={() => crAvail && setActiveModal("crowding_risk")}
-                    className={`rounded-md border border-border bg-bg p-3.5 transition-colors ${crAvail ? "cursor-pointer hover:border-blue/40" : ""}`}
+                    className={`rounded-2xl border border-border bg-white/75 p-4 transition-colors ${crAvail ? "cursor-pointer hover:border-teal/40 hover:bg-white" : ""}`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Crowding</span>
                       <StatusBadge
-                        label={crAvail ? crLevel : "Unavailable"}
+                        label={crAvail ? crLevel : crPending ? (loading ? "Loading" : "Pending") : "Unavailable"}
                         tone={
                           !crAvail
-                            ? "amber"
+                            ? crPending
+                              ? "blue"
+                              : "amber"
                             : crLevel === "CRITICAL"
                             ? "red"
                             : crLevel === "HIGH"
@@ -415,6 +498,10 @@ export default function Overview() {
                       <span className="font-mono text-[13px] font-bold text-navy-soft">
                         {crAvail && hasFiniteNumber(data?.crowding_risk?.crowding_score)
                           ? `${data.crowding_risk.crowding_score} / 100`
+                          : crPending
+                          ? loading
+                            ? "Loading..."
+                            : "Pending initialization"
                           : "Score unavailable"}
                       </span>
                     </div>
@@ -425,13 +512,14 @@ export default function Overview() {
               {/* SURGE */}
               {(() => {
                 const sgAvail = Boolean(data?.surge_detection) && !isEngineFallbackOrFailed({ overviewPayload: data, engineKey: "surge_detection", modelPayload: data?.surge_detection }).blocked;
+                const sgPending = !sgAvail && isRealMode && !error && (loading || (!data && !hasRunPredictions));
                 return (
-                  <div className="rounded-md border border-border bg-bg p-3.5">
+                  <div className="rounded-2xl border border-border bg-white/75 p-4">
                     <div className="flex items-center justify-between">
                       <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy-soft">Surge</span>
                       <StatusBadge
-                        label={!sgAvail ? "Unavailable" : data.surge_detection.is_surge ? "ANOMALY" : "NORMAL"}
-                        tone={!sgAvail ? "amber" : data.surge_detection.is_surge ? "red" : "green"}
+                        label={!sgAvail ? (sgPending ? (loading ? "Loading" : "Pending") : "Unavailable") : data.surge_detection.is_surge ? "ANOMALY" : "NORMAL"}
+                        tone={!sgAvail ? (sgPending ? "blue" : "amber") : data.surge_detection.is_surge ? "red" : "green"}
                       />
                     </div>
                     <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -440,7 +528,11 @@ export default function Overview() {
                       </span>
                       <span className="text-[12px] font-semibold text-navy-muted">
                         {!sgAvail
-                          ? "Detection unavailable"
+                          ? sgPending
+                            ? loading
+                              ? "Loading..."
+                              : "Pending initialization"
+                            : "Detection unavailable"
                           : data.surge_detection.is_surge
                           ? "Anomalous surge detected"
                           : "No anomaly detected"}
@@ -454,18 +546,18 @@ export default function Overview() {
         </div>
 
         {/* 5. OPERATIONAL ALERTS */}
-        <div className="rounded-lg border border-border bg-surface p-4 sm:p-5 shadow-soft flex flex-col justify-between">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between">
           <div>
-            <div className="border-b border-border pb-3 mb-3.5 flex items-center justify-between">
+            <div className="border-b border-border pb-3 mb-4 flex items-center justify-between">
               <div>
-                <h3 className="text-[13px] font-bold uppercase tracking-wider text-navy">
+                <h3 className="text-[16px] font-bold text-navy">
                   Operational Alerts
                 </h3>
-                <p className="text-[11.5px] text-navy-soft">
+                <p className="text-[12px] text-navy-soft">
                   Real-time threshold events
                 </p>
               </div>
-              <span className="rounded bg-bg border border-border px-2 py-0.5 text-[11px] font-mono text-navy-soft">
+              <span className="rounded-full bg-white/80 border border-border px-2.5 py-0.5 text-[11px] font-semibold text-navy-soft">
                 Live Stream
               </span>
             </div>
@@ -489,14 +581,14 @@ export default function Overview() {
         </div>
 
         {/* 6. PREDICTION SERVICE STATUS */}
-        <div className="rounded-lg border border-border bg-surface p-4 sm:p-5 shadow-soft flex flex-col justify-between">
+        <div className="dashboard-surface p-5 sm:p-6 flex flex-col justify-between">
           <div>
-            <div className="border-b border-border pb-3 mb-3.5 flex items-center justify-between">
+            <div className="border-b border-border pb-3 mb-4 flex items-center justify-between">
               <div>
-                <h3 className="text-[13px] font-bold uppercase tracking-wider text-navy">
+                <h3 className="text-[16px] font-bold text-navy">
                   Prediction Services
                 </h3>
-                <p className="text-[11.5px] text-navy-soft">
+                <p className="text-[12px] text-navy-soft">
                   Engine Status Monitor
                 </p>
               </div>
@@ -581,7 +673,15 @@ export default function Overview() {
         <summary className="cursor-pointer text-[12px] font-semibold text-navy-muted hover:text-navy">
           Patient flow stages <ChevronDown className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" />
         </summary>
-        <div className="mt-3"><PatientFlowJourney data={data} /></div>
+        <div className="mt-3">
+          <PatientFlowJourney
+            data={data}
+            operationalState={operationalState}
+            loading={loading}
+            error={error}
+            hasRunPredictions={hasRunPredictions}
+          />
+        </div>
       </details>
 
       {/* EXPLAINABILITY MODAL (TreeSHAP Feature Attributions) */}

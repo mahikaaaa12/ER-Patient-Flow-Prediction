@@ -1,4 +1,5 @@
 import logging
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from ..auth.dependencies import (
     AuthenticatedPrincipal,
@@ -92,13 +93,16 @@ async def get_predict_deep_learning(
     horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d"),
     mode: str = Query("real", description="Execution mode: 'real' or 'demo'"),
     coverage_level: float = Query(0.90, description="Prediction interval coverage level: 0.80, 0.90, 0.95"),
+    facility_id: Optional[str] = Query(None, max_length=64, description="Optional target facility identifier"),
+    principal: AuthenticatedPrincipal = Depends(require_permission(Permission.FORECAST_VIEW, allow_internal_service=True)),
 ):
     """GET endpoint for multi-horizon arrival forecast."""
+    verify_body_facility_access(request, principal, facility_id, resource_type="forecast")
     try:
         valid_h = validate_horizon_param(horizon)
         valid_m = validate_forecast_mode_param(mode)
         valid_cov = validate_coverage_level_param(coverage_level)
-        state = HospitalState()
+        state = HospitalState(facility_id=facility_id)
         return await inference_executor.run_async(
             deep_learning_service.forecast_arrivals,
             state,
@@ -184,13 +188,16 @@ async def get_forecast_arrivals(
     horizon: str = Query("24h", description="Forecast horizon: 24h, 7d, 30d"),
     mode: str = Query("real", description="Execution mode: 'real' or 'demo'"),
     coverage_level: float = Query(0.90, description="Prediction interval coverage level: 0.80, 0.90, 0.95"),
+    facility_id: Optional[str] = Query(None, max_length=64, description="Optional target facility identifier"),
+    principal: AuthenticatedPrincipal = Depends(require_permission(Permission.FORECAST_VIEW, allow_internal_service=True)),
 ):
     """GET alias route for patient arrival forecasting."""
+    verify_body_facility_access(request, principal, facility_id, resource_type="forecast")
     try:
         valid_h = validate_horizon_param(horizon)
         valid_m = validate_forecast_mode_param(mode)
         valid_cov = validate_coverage_level_param(coverage_level)
-        state = HospitalState()
+        state = HospitalState(facility_id=facility_id)
         return await inference_executor.run_async(
             deep_learning_service.forecast_arrivals,
             state,

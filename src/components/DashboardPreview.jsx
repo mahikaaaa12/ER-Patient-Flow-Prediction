@@ -112,7 +112,7 @@ export default function DashboardPreview() {
   return (
     <div
       id="dashboard"
-      className="relative w-full max-w-md rounded-lg border border-border bg-surface shadow-soft lg:max-w-lg"
+      className="dashboard-surface relative w-full max-w-md lg:max-w-lg"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border px-5 py-4">

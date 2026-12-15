@@ -184,3 +184,16 @@ test("resolvePredictionServicesSummary exposes independent Main API, Auth, Predi
   assert.equal(degradedMlWithAuthUp.services.mlModels.status, "UNAVAILABLE");
   assert.equal(degradedMlWithAuthUp.services.chatbot.status, "UNAVAILABLE");
 });
+
+test("Degraded chatbot microservice status maps to DEGRADED rather than UNAVAILABLE or UNKNOWN", () => {
+  const summary = resolvePredictionServicesSummary({
+    isRealMode: true,
+    health: HEALTHY_ALL_MODELS,
+    manifestVerified: true,
+    chatbotHealth: { status: "degraded", backend_available: false, rag_available: true },
+  });
+  assert.equal(summary.chatbot.status, SERVICE_AVAILABILITY_STATUS.DEGRADED);
+  assert.equal(summary.chatbot.label, "Degraded (Backend/RAG)");
+  assert.equal(summary.services.chatbot.status, SERVICE_AVAILABILITY_STATUS.DEGRADED);
+  assert.equal(summary.overall.status, SERVICE_AVAILABILITY_STATUS.OPERATIONAL);
+});

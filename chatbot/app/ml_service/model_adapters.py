@@ -101,6 +101,9 @@ class BaseModelAdapter(ABC):
         pass
 
     def _build_unavailable_from_backend(self, result: BackendCallResult) -> PredictionResponse:
+        is_perm = bool(result.is_permission_error or result.status_code == 403)
+        is_auth = bool(result.is_auth_error or result.status_code == 401)
+        source_type = "permission_denied" if is_perm else ("unauthorized" if is_auth else "service_unavailable")
         return PredictionResponse(
             is_available=False,
             prediction=None,
@@ -109,13 +112,15 @@ class BaseModelAdapter(ABC):
             model_version=self.model_version,
             error_message=result.error_message or "Backend prediction service unavailable.",
             metadata={
-                "source_type": "service_unavailable",
+                "source_type": source_type,
                 "error_code": result.error_code or "BACKEND_UNAVAILABLE",
                 "backend_request_id": result.request_id,
                 "status_code": result.status_code,
                 "validation_failed": result.validation_failed,
+                "is_auth_error": is_auth,
+                "is_permission_error": is_perm,
                 "is_timeout": result.is_timeout,
-                "is_unavailable": True,
+                "is_unavailable": not (is_perm or is_auth or result.validation_failed),
             },
         )
 
@@ -491,11 +496,22 @@ class PatientVolumeModelAdapter(BaseModelAdapter, PatientVolumePredictor):
     @staticmethod
     def _resolve_horizon(input_data: PredictionInputData) -> str:
         tw = str(input_data.time_window or "").strip().lower()
-        if tw in ("7d", "week", "next_7_days"):
+        if tw in ("7d", "week", "next_7_days", "next 7 days"):
             return "7d"
-        if tw in ("30d", "month", "next_30_days"):
+        if tw in ("30d", "month", "next_30_days", "next 30 days"):
             return "30d"
         return "24h"
+
+    @staticmethod
+    def _resolve_sub_horizon_key(input_data: PredictionInputData) -> str:
+        tw = str(input_data.time_window or "").strip().lower().replace(" ", "_")
+        if "1h" in tw or "1_hour" in tw or "one_hour" in tw:
+            return "1h"
+        if "6h" in tw or "6_hour" in tw or "six_hour" in tw:
+            return "6h"
+        if "24h" in tw or "24_hour" in tw or "today" in tw or "tomorrow" in tw or "day" in tw:
+            return "24h"
+        return "3h"
 
     def _call_backend(self, payload: Dict[str, Any], input_data: PredictionInputData) -> BackendCallResult:
         corr_id = (input_data.features or {}).get("_request_id")
@@ -528,12 +544,14 @@ class PatientVolumeModelAdapter(BaseModelAdapter, PatientVolumePredictor):
                 )
 
             horizons = raw_output.get("horizons") or {}
+            sub_key = self._resolve_sub_horizon_key(input_data)
             pred_vol = raw_output.get("predicted_volume")
             if pred_vol is None:
-                pred_vol = horizons.get("3h", horizons.get("1h", horizons.get("24h")))
+                pred_vol = horizons.get(sub_key, horizons.get("3h", horizons.get("1h", horizons.get("24h"))))
             clean_dict = {
                 **{k: v for k, v in raw_output.items() if not str(k).startswith("_")},
                 "predicted_volume": pred_vol,
+                "requested_horizon": sub_key,
                 "time_window": tw,
             }
             gen_ts = raw_output.get("generated_at") or datetime.now(timezone.utc).isoformat()

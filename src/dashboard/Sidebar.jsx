@@ -37,13 +37,13 @@ export const NAV_ITEMS = [
 function Logo({ collapsed }) {
   return (
     <div className={`flex items-center gap-2.5 px-1 ${collapsed ? "justify-center" : ""}`}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue text-white shadow-soft">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal text-white shadow-soft">
         <Activity className="h-4.5 w-4.5" strokeWidth={2.25} aria-hidden="true" />
       </span>
       {!collapsed && (
         <div className="leading-tight">
-          <p className="text-[14.5px] font-bold tracking-tight text-white">ERFlow</p>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50">
+          <p className="text-[15.5px] font-extrabold tracking-tight text-navy">ERFlow</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-soft">
             Clinical Operations
           </p>
         </div>
@@ -71,27 +71,27 @@ function NavItems({ collapsed, onNavigate }) {
             onClick={onNavigate}
             title={collapsed ? label : undefined}
             className={({ isActive }) =>
-              `group flex min-h-[42px] lg:min-h-0 items-center gap-2.5 rounded-md px-2.5 py-2.5 lg:py-2 text-[13.5px] font-medium transition-colors ${
+              `group flex min-h-[42px] lg:min-h-0 items-center gap-2.5 rounded-xl px-3 py-2.5 lg:py-2.5 text-[13.5px] transition-all ${
                 collapsed ? "justify-center" : ""
               } ${
                 isActive
-                  ? "bg-white/12 text-white font-semibold shadow-xs"
-                  : "text-white/65 hover:bg-white/6 hover:text-white"
+                  ? "bg-teal/12 text-[#003C50] font-semibold shadow-xs"
+                  : "font-medium text-navy-muted hover:bg-white/75 hover:text-navy"
               }`
             }
           >
             {({ isActive }) => (
               <>
                 <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center ${
-                    isActive ? "text-blue-tint" : "text-white/60 group-hover:text-white"
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center transition-colors ${
+                    isActive ? "text-teal" : "text-navy-soft group-hover:text-teal"
                   }`}
                 >
-                  <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  <Icon className="h-[17px] w-[17px]" strokeWidth={1.85} aria-hidden="true" />
                 </span>
                 {!collapsed && <span className="truncate">{label}</span>}
                 {isActive && !collapsed && (
-                  <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
+                  <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-teal" />
                 )}
               </>
             )}
@@ -103,16 +103,16 @@ function NavItems({ collapsed, onNavigate }) {
   );
 }
 
-// Desktop / tablet sidebar — collapsible, always present in layout flow.
+// Desktop / tablet sidebar — collapsible light frosted clinical rail.
 export function DesktopSidebar({ collapsed, onToggleCollapsed }) {
   return (
     <aside
-      className={`sticky top-0 hidden h-svh shrink-0 flex-col justify-between overflow-y-auto border-r border-white/10 bg-navy px-2.5 py-4 transition-[width] duration-200 lg:flex ${
-        collapsed ? "w-[72px]" : "w-60"
+      className={`sticky top-0 hidden h-svh shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-white/75 backdrop-blur-xl px-3 py-5 transition-[width] duration-200 lg:flex ${
+        collapsed ? "w-[74px]" : "w-[268px]"
       }`}
     >
       <div>
-        <div className="mb-5 px-1">
+        <div className="mb-6 px-1">
           <Logo collapsed={collapsed} />
         </div>
         <NavItems collapsed={collapsed} />
@@ -122,16 +122,16 @@ export function DesktopSidebar({ collapsed, onToggleCollapsed }) {
         type="button"
         onClick={onToggleCollapsed}
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium text-white/60 transition-colors hover:bg-white/6 hover:text-white ${
+        className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-navy-soft transition-colors hover:bg-white/80 hover:text-navy ${
           collapsed ? "justify-center" : ""
         }`}
       >
         {collapsed ? (
-          <PanelLeftOpen className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          <PanelLeftOpen className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
         ) : (
           <>
-            <PanelLeftClose className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            Collapse
+            <PanelLeftClose className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+            Collapse Navigation
           </>
         )}
       </button>
@@ -139,20 +139,20 @@ export function DesktopSidebar({ collapsed, onToggleCollapsed }) {
   );
 }
 
-// Mobile sidebar — slides in as an overlay drawer.
+// Mobile sidebar — slides in as an accessible frosted overlay drawer.
 export function MobileSidebar({ open, onClose }) {
   return (
     <>
       <div
-        className={`fixed inset-0 z-40 bg-navy/40 transition-opacity lg:hidden ${
+        className={`fixed inset-0 z-40 bg-navy/30 transition-opacity lg:hidden ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
-        style={{ backdropFilter: open ? "blur(1px)" : undefined }}
+        style={{ backdropFilter: open ? "blur(4px)" : undefined }}
         onClick={onClose}
         aria-hidden="true"
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-svh w-64 max-w-[85vw] flex-col justify-between overflow-y-auto bg-navy px-3 py-4 shadow-lift transition-transform duration-200 lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-svh w-68 max-w-[85vw] flex-col justify-between overflow-y-auto border-r border-border bg-[#F4FBFB]/95 backdrop-blur-xl px-3.5 py-5 shadow-lift transition-transform duration-200 lg:hidden ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-hidden={!open}
@@ -160,13 +160,13 @@ export function MobileSidebar({ open, onClose }) {
         aria-label="Mobile primary navigation"
       >
         <div>
-          <div className="mb-5 flex items-center justify-between px-1">
+          <div className="mb-6 flex items-center justify-between px-1">
             <Logo collapsed={false} />
             <button
               type="button"
               onClick={onClose}
               aria-label="Close menu"
-              className="flex h-10 w-10 items-center justify-center rounded-md text-white/75 hover:bg-white/10 hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white/75 text-navy-muted hover:bg-white hover:text-navy"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

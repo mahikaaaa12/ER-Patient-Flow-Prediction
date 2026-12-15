@@ -84,7 +84,10 @@ function createAbortError(message = "Request aborted by caller", requestId = nul
 }
 
 function resolveServiceBaseUrl(service = "backend") {
-  return SERVICE_BASE_URLS[service] || SERVICE_BASE_URLS.backend;
+  if (Object.prototype.hasOwnProperty.call(SERVICE_BASE_URLS, service)) {
+    return SERVICE_BASE_URLS[service] ?? "";
+  }
+  return SERVICE_BASE_URLS.backend ?? "";
 }
 
 function appendQueryParams(endpoint, params) {
@@ -753,8 +756,12 @@ export const erflowApi = {
   },
 
   async checkChatbotHealth(requestOptions = {}) {
+    const usesSameOriginProxy =
+      !SERVICE_BASE_URLS.chatbot ||
+      SERVICE_BASE_URLS.chatbot === SERVICE_BASE_URLS.backend;
+    const healthPath = usesSameOriginProxy ? "/api/chatbot/health" : "/api/health";
     return this.get(
-      "/api/health",
+      healthPath,
       buildOpts(requestOptions, { service: "chatbot", maxRetries: 0, timeoutMs: 5000 })
     );
   },
@@ -838,6 +845,45 @@ export const erflowApi = {
   },
 
   /**
+   * Persistent Hourly Arrival History Pipeline (PostgreSQL/SQLAlchemy)
+   */
+  async getArrivalHistoryCoverage(params = {}, requestOptions = {}) {
+    return this.get(
+      "/api/history/arrivals/coverage",
+      buildOpts(requestOptions, { params, maxRetries: 1, timeoutMs: 10000 })
+    );
+  },
+
+  async getArrivalHistory(params = {}, requestOptions = {}) {
+    return this.get(
+      "/api/history/arrivals",
+      buildOpts(requestOptions, { params, maxRetries: 1, timeoutMs: 12000 })
+    );
+  },
+
+  async ingestArrivalHistory(payload, requestOptions = {}) {
+    return this.post(
+      "/api/history/arrivals",
+      payload,
+      buildOpts(requestOptions, { maxRetries: 0, timeoutMs: 20000 })
+    );
+  },
+
+  async validateArrivalHistory(payload = null, requestOptions = {}) {
+    if (payload) {
+      return this.post(
+        "/api/history/arrivals/validate",
+        payload,
+        buildOpts(requestOptions, { maxRetries: 0, timeoutMs: 12000 })
+      );
+    }
+    return this.get(
+      "/api/history/arrivals/validate",
+      buildOpts(requestOptions, { maxRetries: 1, timeoutMs: 10000 })
+    );
+  },
+
+  /**
    * Waiting Time Prediction (Supervised XGBoost Regressor)
    */
   async getWaitingTime(hospitalState, requestOptions = {}) {
@@ -910,7 +956,7 @@ export const erflowApi = {
       buildOpts(requestOptions, {
         service: "chatbot",
         maxRetries: 0,
-        timeoutMs: requestOptions?.timeoutMs ?? 25000,
+        timeoutMs: requestOptions?.timeoutMs ?? 35000,
       })
     );
   },

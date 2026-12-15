@@ -352,3 +352,25 @@ class AuthorizationAuditEventORM(Base):
     details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now, index=True)
+
+
+class HospitalArrivalObservationORM(Base):
+    """Persistent hourly patient arrival observations partitioned by facility and exact UTC hour."""
+
+    __tablename__ = "hospital_arrival_observations"
+    __table_args__ = (
+        UniqueConstraint("facility_id", "observation_hour", name="uq_arrival_obs_facility_hour"),
+        Index("ix_arrival_obs_facility_hour", "facility_id", "observation_hour"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    facility_id: Mapped[str] = mapped_column(String(64), nullable=False, default="default-ed", index=True)
+    observation_hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    arrival_rate: Mapped[float] = mapped_column(Float, nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False, default="API_INGESTION")
+    recorded_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    recorded_by_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now
+    )
